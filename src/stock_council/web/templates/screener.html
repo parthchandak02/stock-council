@@ -79,7 +79,7 @@
         <tbody>
         {% set top = (res.hits|map(attribute='spike_x')|reject('none')|max) if 'spike_x' in cols else 1 %}
         {% for h in res.hits %}
-        <tr><td class="ck"><input type="checkbox" name="pick" value="{{ h.isin }}|{{ h.symbol }}" aria-label="Pick {{ h.symbol }}"></td>
+        <tr><td class="ck"><label class="ckhit"><input type="checkbox" name="pick" value="{{ h.isin }}|{{ h.symbol }}" aria-label="Pick {{ h.symbol }}"></label></td>
           <td data-v="{{ (h.name or h.symbol)|nice }}"><a class="co" href="{{ B }}/company/{{ h.isin }}"><b>{{ (h.name or h.symbol)|nice }}</b><span class="faint sym">{{ h.symbol }}{% if h.sector %} · {{ h.sector }}{% endif %}</span></a></td>
           <td class="sp" data-v="{{ (h.spark[-1] / h.spark[0] * 100 - 100)|round(1) if h.spark and h.spark|length > 2 else '' }}">{{ spark(h.spark) }}</td>
           {% for k in cols %}{% set x = h[k] if k in h else none %}<td data-v="{{ x if x is not none and x == x else '' }}" class="{{ 'pos' if k in ('change_1d','ret_1w','ret_1m','ret_1y') and x and x > 0 else 'neg' if k in ('change_1d','ret_1w','ret_1m','ret_1y') and x and x < 0 }}">{% if k == 'spike_x' and x == x and x is not none %}<span class="spikebar"><span class="gauge"><i class="bg-warn" style="width:{{ (x / (top or 1) * 100)|round(0) }}%"></i></span>{{ fmt(k, x) }}</span>{% else %}{{ fmt(k, x) }}{% endif %}</td>{% endfor %}

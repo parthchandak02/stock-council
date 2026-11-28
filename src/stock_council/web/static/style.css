@@ -645,7 +645,7 @@ i.ln[style*="background"]{height:2px;border:0}
 @media (prefers-reduced-motion:no-preference){.dbar i{animation:fadein .5s ease-out both}}
 .pc-tip[hidden],.fin-tip[hidden]{display:none}
 .pc-tip{min-width:250px} .pc-tip b{flex:none} .pc-tip>div:not(.pc-tip-h){align-items:baseline}
-.pc-foot a{display:inline-block;padding:6px 2px;margin:-6px 0}
+
 .pc-read{white-space:nowrap;min-height:22px}
 .pc-tip em{font-style:normal;font:500 12px var(--mono);margin-left:6px}
 @media (max-width:540px){.pc-tip{min-width:0;width:200px;top:6px} .pc-read{font-size:14px} .pc-read span{font-size:12px}}
@@ -834,3 +834,24 @@ h1{font-family:var(--brand);font-weight:400;letter-spacing:0;font-size:30px;line
 .ph h2,.ph h3{font-family:var(--brand);font-weight:400;font-size:20px;letter-spacing:0;line-height:1.2}
 .ph h2 .mono,.ph h3 .mono{font-family:var(--mono)}
 .md h1,.md h2{font-family:var(--sans);font-weight:600;letter-spacing:-.01em}
+
+/* phone tap sizes, last in the file so nothing later undoes them (27 Nov: the search button was overridden) */
+.ckhit{display:inline-grid;place-items:center;cursor:pointer}
+@media (max-width:719px){
+  .srch-btn{width:44px;height:44px}
+  .ckhit{width:44px;height:44px}
+  .btn,.sel-btn,.sel select,.rule .numv,.set input,.saveform input,.saverow input{min-height:44px}
+  .sel-btn.icon-only{min-width:44px}
+  .seg button,.seg a,.pc-opts .tgl,.lg{min-height:44px;min-width:44px}
+  .seg.pc-range{display:flex;width:100%;gap:0} .seg.pc-range button{flex:1;padding-inline:0} .seg.pc-range button[data-r="YTD"]:not(.on){display:none}
+  .peek>summary,.ai>summary.member{min-height:46px}
+  .day span{min-width:44px;height:44px}
+  .hrow{min-height:48px}
+  /* links that sit in a line of text or a table cell: a taller hit area without moving anything */
+  .tn-how,.tl-lab,td a,.ph .r a:not(.btn),.set a:not(.btn){display:inline-block;padding-block:12px;margin-block:-12px;line-height:20px}
+  td a{min-width:44px}
+  .ph .r .btn,.acts .btn,.acts-l .btn{min-height:44px}
+  td a.co{display:block}
+  .rule .rm,.mrow .rm,.line .rm{min-width:44px}
+  a.peek{min-height:44px;display:flex;align-items:center}
+}

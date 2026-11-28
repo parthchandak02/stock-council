@@ -7,7 +7,7 @@
   <div class="pc-wrap"><div class="pc" role="img" aria-label="Price chart; hover or touch for each day's values"></div><div class="pc-tip" hidden></div></div>
   <div class="pc2-head"><span>Volume vs usual</span><span class="faint">{% if spike %}line = your screen's spike rule ({{ spike|round(1) }}×){% else %}50-day average = 1×{% endif %}</span></div>
   <div class="pc2" role="img" aria-label="Daily volume as a multiple of its usual level"></div>
-  <div class="pc-foot"><div class="pc-legend"></div><span class="faint"><span class="pc-src"></span> · charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></span></div>
+  <div class="pc-foot"><div class="pc-legend"></div><p class="faint"><span class="pc-src"></span> · charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></p></div>
 </section>
 {%- endmacro %}
 

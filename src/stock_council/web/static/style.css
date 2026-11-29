@@ -840,7 +840,7 @@ h1{font-family:var(--brand);font-weight:400;letter-spacing:0;font-size:30px;line
 @media (max-width:719px){
   .srch-btn{width:44px;height:44px}
   .ckhit{width:44px;height:44px}
-  .btn,.sel-btn,.sel select,.rule .numv,.set input,.saveform input,.saverow input{min-height:44px}
+  .btn,.sel-btn,.sel select,.rule .numv,.set input:not([type=checkbox]):not([type=radio]),.saveform input,.saverow input{min-height:44px}
   .sel-btn.icon-only{min-width:44px}
   .seg button,.seg a,.pc-opts .tgl,.lg{min-height:44px;min-width:44px}
   .seg.pc-range{display:flex;width:100%;gap:0} .seg.pc-range button{flex:1;padding-inline:0} .seg.pc-range button[data-r="YTD"]:not(.on){display:none}

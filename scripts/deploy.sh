@@ -19,6 +19,13 @@ SC_DATA_DIR=$TMP SC_US_UPSTREAM=http://127.0.0.1:8399 nohup uv run uvicorn stock
 SC_DATA_DIR=$TMP SC_MARKET=us nohup uv run uvicorn stock_council.web.app:app --port 8399 >"$TMP/us.log" 2>&1 &
 sleep 8; curl -s -o /dev/null --max-time 120 http://127.0.0.1:8398/screener; curl -s -o /dev/null --max-time 120 http://127.0.0.1:8399/screener
 node ~/.claude/skills/design-principles/scripts/ux-check.mjs --config ux-check.json
+# Pages that look different from what is live must be looked at by a person before they ship
+# (28 Nov 2026: the Settings switch was stretched into a blob and every size check still passed).
+if [ -d cook/stills/ux/changes ] && [ "${SC_REVIEWED:-}" != 1 ]; then
+  echo "STOPPED: these pages look different from the live site. Open cook/stills/ux/changes/ (old left, new right),"
+  echo "check every one, then run again with SC_REVIEWED=1."
+  exit 1
+fi
 git push -q origin main
 (cd /srv/stock-council && git pull -q --ff-only)
 sudo systemctl restart stock-council-web stock-council-us-web
@@ -27,4 +34,5 @@ for u in / /screener /us/ /us/screener /settings; do
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "http://127.0.0.1:8306$u"); echo "live $u $code"
   [ "$code" = 200 ] || { echo "LIVE CHECK FAILED: $u"; exit 1; }
 done
+mkdir -p cook/stills/live && cp cook/stills/ux/*.png cook/stills/live/   # the new baseline: what is live now
 echo "deployed $(git rev-parse --short HEAD)"

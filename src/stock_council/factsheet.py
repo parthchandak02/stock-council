@@ -28,14 +28,14 @@ def technicals(conn, isin: str) -> dict:
     from .actions import aliases
     ids = aliases(conn, isin)  # one history across an ISIN change (splits)
     df = pd.read_sql_query(
-        "SELECT date, SUM(volume) vol, SUM(deliv_qty) deliv, "
+        "SELECT date, SUM(volume) vol, SUM(deliv_qty) deliv, SUM(CASE WHEN deliv_qty IS NOT NULL THEN volume END) dvol, "
         f"MAX(CASE WHEN exch='{PRIMARY_EXCH}' THEN close END) nse_close, MAX(CASE WHEN exch='BSE' THEN close END) bse_close "
         f"FROM daily WHERE isin IN ({','.join('?' * len(ids))}) GROUP BY date ORDER BY date", conn, params=ids)
     from .actions import adjust
-    for c in ("vol", "deliv", "nse_close", "bse_close"):   # an exchange with no rows reads as None objects
+    for c in ("vol", "deliv", "dvol", "nse_close", "bse_close"):   # an exchange with no rows reads as None objects
         df[c] = pd.to_numeric(df[c], errors="coerce").astype(float)
     df["isin"] = isin
-    df = adjust(df, conn, price_cols=("nse_close", "bse_close"), volume_cols=("vol", "deliv"))
+    df = adjust(df, conn, price_cols=("nse_close", "bse_close"), volume_cols=("vol", "deliv", "dvol"))
     df["close"] = df["nse_close"].fillna(df["bse_close"])
     c, v = df["close"], df["vol"]
     last = c.iloc[-1]
@@ -49,7 +49,7 @@ def technicals(conn, isin: str) -> dict:
     # Consolidation before the spike: price range over the 60 sessions before the last week
     base = c.iloc[-65:-5] if len(c) > 65 else c.iloc[:-5]
     base_range = (base.max() / base.min() - 1) * 100 if len(base) > 10 else None
-    deliv_pct = (df["deliv"] / df["vol"] * 100).where(df["deliv"].notna())
+    deliv_pct = (df["deliv"] / df["dvol"] * 100).where(df["deliv"].notna())   # only volume on exchanges that reported delivery (28 Nov 2026: NSE late -> showed 3%)
     return {
         "close": round(last, 2),
         "high_52w": round(c.max(), 2), "low_52w": round(c.min(), 2),

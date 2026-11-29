@@ -287,7 +287,7 @@ def price_metrics(conn) -> tuple[str, pd.DataFrame]:
     from .config import DATA_DIR, MARKET
     day = conn.execute("SELECT max(date) FROM daily").fetchone()[0]
     rows = conn.execute("SELECT count(*) FROM daily WHERE date=?", (day,)).fetchone()[0]
-    latest = f"{day}-{rows}-v3"  # prices still arriving for the day -> a new key, never a frozen half-day
+    latest = f"{day}-{rows}-v4"  # prices still arriving for the day -> a new key, never a frozen half-day
     if IS_US:                    # FINRA's file lands after our prices: its arrival is a new key too
         from .offex import latest_day
         latest += "-" + (latest_day(conn) or "none")
@@ -339,21 +339,22 @@ def _price_metrics(conn) -> tuple[str, pd.DataFrame]:
     dates = [r[0] for r in conn.execute(
         "SELECT DISTINCT date FROM daily WHERE exch=? ORDER BY date DESC LIMIT 252", (PRIMARY_EXCH,))]
     df = pd.read_sql_query(
-        "SELECT date, isin, SUM(volume) vol, SUM(turnover) t, SUM(deliv_qty) dq, "
+        "SELECT date, isin, SUM(volume) vol, SUM(turnover) t, SUM(deliv_qty) dq, SUM(CASE WHEN deliv_qty IS NOT NULL THEN volume END) dv, "
         f"COALESCE(MAX(CASE WHEN exch='{PRIMARY_EXCH}' THEN close END), MAX(close)) close, "
         f"COALESCE(MAX(CASE WHEN exch='{PRIMARY_EXCH}' THEN prev_close END), MAX(prev_close)) prev "
         f"FROM daily WHERE date >= ? GROUP BY date, isin", conn, params=(dates[-1],))
-    for c in ("vol", "t", "dq", "close", "prev"):   # floats: 0/0 must give NaN, not raise (US has no delivery data)
+    for c in ("vol", "t", "dq", "dv", "close", "prev"):   # floats: 0/0 must give NaN, not raise (US has no delivery data)
         df[c] = pd.to_numeric(df[c], errors="coerce").astype(float)
     from .actions import adjust
-    df = adjust(df, conn, price_cols=("close", "prev"), volume_cols=("vol", "dq"))
+    df = adjust(df, conn, price_cols=("close", "prev"), volume_cols=("vol", "dq", "dv"))
     today = dates[0]
     close = df.pivot_table(index="date", columns="isin", values="close", aggfunc="last").sort_index()
     vol = df.pivot_table(index="date", columns="isin", values="vol", aggfunc="sum").sort_index()
     dq = df.pivot_table(index="date", columns="isin", values="dq", aggfunc=lambda x: x.sum(min_count=1)).sort_index()
+    dv = df.pivot_table(index="date", columns="isin", values="dv", aggfunc=lambda x: x.sum(min_count=1)).sort_index()   # volume on exchanges that reported delivery
     g = df[df["date"] == today].groupby("isin")
     last = pd.DataFrame({"close": g["close"].last(), "prev": g["prev"].last(), "vol": g["vol"].sum(),
-                         "t": g["t"].sum(), "dq": g["dq"].sum(min_count=1)})   # no delivery data -> NaN, not 0%
+                         "t": g["t"].sum(), "dq": g["dq"].sum(min_count=1), "dv": g["dv"].sum(min_count=1)})   # no delivery data -> NaN, not 0%
 
     def ret(n):
         base = close.iloc[-n - 1] if len(close) > n else close.iloc[0]
@@ -367,8 +368,8 @@ def _price_metrics(conn) -> tuple[str, pd.DataFrame]:
         "vs_200dma": (close.iloc[-1] / close.tail(200).mean() - 1) * 100,
         "spike_x": vol.tail(5).mean() / vol.mean(),
         "volume": last["vol"], "turnover_cr": last["t"] / MARKET["unit"],
-        "delivery": last["dq"] / last["vol"] * 100,
-        "delivery_30d": (dq.tail(30).sum() / vol.tail(30).where(dq.tail(30).notna()).sum()) * 100,
+        "delivery": last["dq"] / last["dv"] * 100,
+        "delivery_30d": (dq.tail(30).sum() / dv.tail(30).where(dq.tail(30).notna()).sum()) * 100,
     })
     if IS_US:
         out = out.join(_offex(conn, vol, dates[-1]), how="left")

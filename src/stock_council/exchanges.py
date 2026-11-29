@@ -136,7 +136,14 @@ def fetch_delivery(conn, d: date) -> None:
             conn.executemany(
                 "UPDATE daily SET deliv_qty=? WHERE date=? AND exch='NSE' AND symbol=? AND series=?", rows
             )
-        _mark(conn, d, "nse_deliv", "ok" if blob else "missing")
+        # NSE posts this file before its delivery column is filled in: only call it done once most
+        # listings have a number (28 Nov 2026: a half-filled file was kept and every delivery read ~2%)
+        n = conn.execute("SELECT count(*) FROM daily WHERE date=? AND exch='NSE'", (d.isoformat(),)).fetchone()[0]
+        if blob and len(rows) < 0.5 * n:
+            log.warning("NSE delivery %s: only %d of %d listings filled in yet; will retry", d, len(rows), n)
+            conn.execute("UPDATE daily SET deliv_qty=NULL WHERE date=? AND exch='NSE'", (d.isoformat(),))
+        else:
+            _mark(conn, d, "nse_deliv", "ok" if blob else "missing")
         conn.commit()
         time.sleep(1)
     if not _done(conn, d, "bse_deliv"):
@@ -152,7 +159,12 @@ def fetch_delivery(conn, d: date) -> None:
             conn.executemany(
                 "UPDATE daily SET deliv_qty=? WHERE date=? AND exch='BSE' AND code=?", rows
             )
-        _mark(conn, d, "bse_deliv", "ok" if blob else "missing")
+        n = conn.execute("SELECT count(*) FROM daily WHERE date=? AND exch='BSE'", (d.isoformat(),)).fetchone()[0]
+        if blob and len(rows) < 0.5 * n:
+            log.warning("BSE delivery %s: only %d of %d listings filled in yet; will retry", d, len(rows), n)
+            conn.execute("UPDATE daily SET deliv_qty=NULL WHERE date=? AND exch='BSE'", (d.isoformat(),))
+        else:
+            _mark(conn, d, "bse_deliv", "ok" if blob else "missing")
         conn.commit()
         time.sleep(1)
 

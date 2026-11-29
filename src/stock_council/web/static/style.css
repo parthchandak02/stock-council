@@ -776,7 +776,7 @@ a.tl-lab:hover span{text-decoration:underline;text-underline-offset:2px}
 .fold:not([open])>summary .fold-sum{color:var(--mute)}
 .fold[open]>summary .fold-sum{display:none}
 .ph.sub{border-bottom:0;min-height:0;padding:10px 16px 0;justify-content:flex-start}
-@media (max-width:540px){.fold .fold-sum{max-width:46vw}}
+@media (max-width:540px){.fold .fold-sum{max-width:46vw} .hrow .tally>span{white-space:nowrap}}
 /* "To watch": only the numbers that need a look, one row each */
 .watch{display:flex;flex-direction:column}
 .wrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid var(--line)}
@@ -859,3 +859,4 @@ h1{font-family:var(--brand);font-weight:400;letter-spacing:0;font-size:30px;line
 .tn-keys{flex-wrap:wrap;row-gap:4px} .tn-keys .nofin{margin-left:auto;color:var(--faint);font-size:12.5px}
 .asof{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0;padding:8px 16px;border-top:1px solid var(--line)} .asof span::first-letter{text-transform:uppercase}
 .tally .hold{color:var(--hold)} .tally .split{color:var(--split)}
+@media (max-width:540px){.hrow{grid-template-columns:minmax(0,1fr) minmax(0,max-content) 16px} .hrow .tally{display:block;white-space:normal;text-align:right;line-height:1.35;max-width:46vw} .hrow .tally>span{white-space:nowrap}}

@@ -42,6 +42,7 @@ def calls(conn) -> pd.DataFrame:
     df["call_price"] = [p * split_factor_since(conn, i, d) for p, i, d in zip(df["price"], df["isin"], df["day"])]
     df["ret"] = (df["now"] / df["call_price"] - 1) * 100
     df["call"] = df["verdict"].map(lambda v: json.loads(v).get("call"))
+    df["flavour"] = df["verdict"].map(lambda v: json.loads(v).get("flavour"))
     df["score"] = df["verdict"].map(lambda v: json.loads(v).get("avg_score"))
     df["days"] = (pd.to_datetime(df["now_day"]) - pd.to_datetime(df["day"])).dt.days
     # the market over the same days (Nifty 50 / S&P 500): a buy that rose 2% while the market rose 3% lagged it

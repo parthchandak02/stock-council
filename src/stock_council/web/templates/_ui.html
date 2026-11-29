@@ -10,7 +10,7 @@
 {% macro verdict(v, size="") -%}
 {% set c = (v or {}).call or "" %}
 {% set k = {"BUY": "buy", "SELL": "sell", "HOLD": "hold", "NO CONSENSUS": "split"}.get(c, "none") %}
-{% set word = {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold", "NO CONSENSUS": "Split"}.get(c, "–") %}
+{% set word = call_label(v) %}
 <span class="chip {{ k }} {{ size }}">{{ word }}</span>
 {%- endmacro %}
 

@@ -99,6 +99,15 @@ def key_numbers(sheet: dict) -> list[dict]:
       out.append({"group": "Trading", "label": "Delivery today", "value": _pct(dl, 0) + ("" if dla is None else f" vs {dla:.0f}%"),
                 "tone": "na" if dl is None or not dla else ("good" if dl >= dla * 0.9 else "bad" if dl < dla * 0.6 else "warn"),
                 "hint": "vs 30-day average · low = day trading"})
+    # Which way the price went on the busiest of the last 10 sessions: heavy volume on a falling price is
+    # usually selling, not buying (Nov 2026: a warning, not a screen rule; as a rule it left <2 picks a day)
+    ses = [x for x in (t.get("last_10_sessions") or []) if x.get("close") and x.get("volume")]
+    if len(ses) >= 2:
+        i = max(range(1, len(ses)), key=lambda k: ses[k]["volume"])
+        mv = (ses[i]["close"] / ses[i - 1]["close"] - 1) * 100
+        out.append({"group": "Trading", "label": "Price on the busiest day", "value": f"{mv:+.1f}%",
+                    "tone": "good" if mv >= 0 else ("warn" if mv > -3 else "bad"),
+                    "hint": f"{ses[i]['date'][5:]} · heavy volume on a falling price is usually selling"})
     rsi = t.get("rsi_14")
     out.append({"group": "Trading", "label": "RSI (14 days)", "value": _x(rsi, 0),
                 "tone": "na" if rsi is None else ("warn" if rsi > 70 or rsi < 30 else "good"),

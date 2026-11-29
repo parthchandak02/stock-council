@@ -855,3 +855,6 @@ h1{font-family:var(--brand);font-weight:400;letter-spacing:0;font-size:30px;line
   .rule .rm,.mrow .rm,.line .rm{min-width:44px}
   a.peek{min-height:44px;display:flex;align-items:center}
 }
+.tn-seg i.steps{opacity:.6}
+.tn-keys{flex-wrap:wrap;row-gap:4px} .tn-keys .nofin{margin-left:auto;color:var(--faint);font-size:12.5px}
+.asof{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0;padding:8px 16px;border-top:1px solid var(--line)} .asof span::first-letter{text-transform:uppercase}

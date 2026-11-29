@@ -174,6 +174,24 @@ def mcap(x) -> str:
 
 
 tpl.env.filters["mcap"] = mcap
+from ..council import LABELS as CALL_LABELS, call_label
+tpl.env.globals.update(call_label=call_label, CALL_LABELS=CALL_LABELS)
+tpl.env.tests["labelled"] = lambda v, lab: call_label(v) == lab
+
+
+def _month(v) -> str:
+    """'2026-09-30' or '30-SEP-2026' -> 'Sep 2026' (how old a number is, for the data-dates line)."""
+    from datetime import datetime
+    for fmt in ("%Y-%m-%d", "%d-%b-%Y"):
+        try:
+            return datetime.strptime(str(v)[:11].title() if fmt == "%d-%b-%Y" else str(v)[:10], fmt).strftime("%b %Y")
+        except (TypeError, ValueError):
+            continue
+    return ""
+
+
+tpl.env.filters["month"] = _month
+tpl.env.filters["sgn"] = lambda x: "0.0" if x is None or x != x or round(x, 1) == 0 else f"{x:+.1f}"
 tpl.env.filters["f1"] = lambda x: None if x is None or isinstance(x, _Undefined) or x != x else f"{x:.1f}"
 tpl.env.filters["f2"] = lambda x: None if x is None or isinstance(x, _Undefined) or x != x else f"{x:.2f}"
 tpl.env.globals.update(group=lambda v: VOTE_GROUP.get(str(v or "").lower(), ""), short_name=short_name,
@@ -337,7 +355,12 @@ def home(request: Request):
     return tpl.TemplateResponse(request, "home.html", {
         "run": run, "picks": _picks(conn, run["id"]) if run else [], "running": _running(conn),
         "checks": checks, "nav": "today", "track": _track_buys(conn), "avg_stock": _avg_stock(), "sparks": _sparks(conn),
-        "tl": _timeline(conn)})
+        "tl": _timeline(conn), "nofin": _nofin(conn)})
+
+
+def _nofin(conn) -> int:
+    from ..universe import missing_financials
+    return missing_financials(conn)
 
 
 def _timeline(conn) -> dict | None:
@@ -838,13 +861,15 @@ async def council_batch(request: Request):
 
 @app.get("/track", response_class=HTMLResponse)
 def track_page(request: Request):
-    from ..track import calls, summary
+    from ..charts import INDEX
+    from ..track import calls, summary, vs_market
     conn = db()
     df = calls(conn)
     rows = df.drop_duplicates(["isin", "day"]).to_dict("records") if not df.empty else []
     rets = [abs(r["ret"]) for r in rows if isinstance(r.get("ret"), (int, float)) and r["ret"] == r["ret"]]
     return tpl.TemplateResponse(request, "track.html", {"rows": rows, "sum": summary(df), "maxret": max(rets) if rets else 1,
-                                                        "max_days": int(df["days"].max()) if rows else 0, "nav": "history"})
+                                                        "max_days": int(df["days"].max()) if rows else 0, "nav": "history",
+                                                        "vs": vs_market(conn, df), "index_name": INDEX[1]})
 
 
 def price_chart(conn, isin: str, mark_day: str | None = None) -> dict | None:

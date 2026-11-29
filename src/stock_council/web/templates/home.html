@@ -9,7 +9,6 @@
 </a>
 {% endfor %}
 
-{% set groups = [('BUY', 'Buy', 'buy'), ('HOLD', 'Hold', 'hold'), ('NO CONSENSUS', 'Split', 'split'), ('SELL', 'Sell', 'sell')] %}
 {% set fn = (run.funnel if run else {}) or {} %}
 <section class="panel tonight">
   <div class="tn-top">
@@ -18,10 +17,10 @@
   </div>
   <h1 class="tn-big">{% if run %}{{ picks|length }} worth a look{% else %}Today{% endif %}</h1>
   {% if run and picks %}
-  {% set cnt = namespace(b=0, h=0, x=0, s=0) %}
-  {% for p in picks %}{% set c = (p.verdict or {}).call %}{% if c == 'BUY' %}{% set cnt.b = cnt.b + 1 %}{% elif c == 'HOLD' %}{% set cnt.h = cnt.h + 1 %}{% elif c == 'SELL' %}{% set cnt.s = cnt.s + 1 %}{% else %}{% set cnt.x = cnt.x + 1 %}{% endif %}{% endfor %}
-  <div class="tn-seg" aria-hidden="true">{% for n, cls in [(cnt.b, 'good'), (cnt.h, 'warn'), (cnt.x, 'split'), (cnt.s, 'bad')] if n %}<i class="bg-{{ cls }}" style="flex:{{ n }}"></i>{% endfor %}</div>
-  <div class="tn-keys">{% for n, w in [(cnt.b, 'buy'), (cnt.h, 'hold'), (cnt.x, 'split'), (cnt.s, 'sell')] if n %}<span><b>{{ n }}</b> {{ w }}</span>{% endfor %}</div>
+  {% set tone = {'Buy': 'good', 'Buy in steps': 'good', 'Hold': 'warn', 'Split': 'split', 'Sell in steps': 'bad', 'Sell': 'bad'} %}
+  {% set judged = picks|selectattr('verdict')|list %}
+  <div class="tn-seg" aria-hidden="true">{% for lab in CALL_LABELS %}{% set n = judged|selectattr('verdict', 'labelled', lab)|list|length %}{% if n %}<i class="bg-{{ tone[lab] }}{{ ' steps' if 'steps' in lab }}" style="flex:{{ n }}"></i>{% endif %}{% endfor %}</div>
+  <div class="tn-keys">{% for lab in CALL_LABELS %}{% set n = judged|selectattr('verdict', 'labelled', lab)|list|length %}{% if n %}<span><b>{{ n }}</b> {{ lab|lower }}</span>{% endif %}{% endfor %}{% if nofin %}<span class="nofin" title="These trade enough to be screened, but their financials aren't published yet (mostly new listings), so no screen can pick them.">{{ nofin|num }} left out: no financials yet</span>{% endif %}</div>
   {% endif %}
   {% if tl %}
   <div class="tl compact" id="tl" data-iana="{{ M.tz }}" data-zone="{{ 'ET' if IS_US else 'IST' }}" data-last="{{ tl.last or '' }}" data-next="{{ tl.next or '' }}" aria-label="Screen timeline">
@@ -36,8 +35,9 @@
   <div class="col">
   {% if run %}
     <section class="panel qlist">
-    {% for code, label, cls in groups %}{% set g = picks|selectattr('verdict')|selectattr('verdict.call', 'equalto', code)|list %}
-      {% if g %}<div class="grp {{ cls }}">{{ label }} <em>{{ g|length }}</em></div>
+    {% set gcls = {'Buy': 'buy', 'Buy in steps': 'buy', 'Hold': 'hold', 'Split': 'split', 'Sell in steps': 'sell', 'Sell': 'sell'} %}
+    {% for label in CALL_LABELS %}{% set g = picks|selectattr('verdict')|selectattr('verdict', 'labelled', label)|list %}
+      {% if g %}<div class="grp {{ gcls[label] }}">{{ label }} <em>{{ g|length }}</em></div>
       {% for p in g %}{% set s = p.sheet or {} %}{% set v = p.verdict or {} %}
         <a class="prow" href="{{ B }}/stock/{{ run.id }}/{{ p.isin }}">
           <span class="n">{{ (p.name or p.symbol)|nice }}</span>

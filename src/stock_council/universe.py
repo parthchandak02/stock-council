@@ -110,7 +110,10 @@ if IS_US:   # US ownership: no promoter/pledge; insiders, institutions and short
 
 PRESETS = [
     {"id": "volume-shock", "name": "Volume shock", "desc": "Big volume on solid businesses",
-     "rules": [["spike_x", ">", 6], ["volume", ">", 10000], ["mcap", ">", 500], ["pe", "<", 40], ["roe", ">", 12], ["de", "<", 1]]},
+     # delivery (Nov 2026): about half of the bare volume spikes were mostly same-day trading (5-14% delivered);
+     # 30%+ keeps ~4 a day over the last 20 sessions, never none
+     "rules": [["spike_x", ">", 6], ["volume", ">", 10000], ["mcap", ">", 500], ["pe", "<", 40], ["roe", ">", 12], ["de", "<", 1],
+               ["delivery", ">", 30]]},
     {"id": "quality", "name": "Quality at a fair price", "desc": "High returns, low debt, not expensive",
      "rules": [["roe", ">", 15], ["roce", ">", 15], ["de", "<", 0.5], ["pe", "<", 30], ["mcap", ">", 500]]},
     {"id": "growers", "name": "Fast growers", "desc": "Sales and profit up 20%+ a year",
@@ -381,6 +384,18 @@ def _price_metrics(conn) -> tuple[str, pd.DataFrame]:
     out["spark"] = pd.Series({k: [round(float(x), 4) for x in tail[k].dropna().values[::2]] for k in tail.columns})
     out = out[out.index.isin(last.index)]
     return today, out
+
+
+def missing_financials(conn) -> int:
+    """Companies that trade enough to be screened but have no financials yet (mostly recent listings), so
+    no screen can pick them. India counts equity shares only (ISIN type 01), not bonds or fund units."""
+    q = "SELECT count(*) FROM universe WHERE error IS NOT NULL"
+    if not IS_US:
+        q += " AND isin LIKE 'INE%' AND substr(isin, 8, 2) = '01'"
+    try:
+        return conn.execute(q).fetchone()[0]
+    except Exception:
+        return 0
 
 
 def table(conn) -> tuple[str, pd.DataFrame]:

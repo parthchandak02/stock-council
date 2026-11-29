@@ -10,6 +10,7 @@ import socket
 from datetime import date
 
 from .config import MARKET
+from .council import call_label
 
 SOCKET = os.environ.get("SC_WHATSAPP_SOCKET", "/run/stock-council-hermes.sock")
 EMOJI = {"BUY": "🟢", "SELL": "🔴", "HOLD": "🟡", "NO CONSENSUS": "⚪"}
@@ -30,7 +31,8 @@ def build_message(run: dict, picks: list[dict], site: str = "") -> str:
         if p.get("error") or not v:
             lines.append(f"⚠️ {name} {price} · analysis failed")
         else:
-            lines.append(f"{EMOJI.get(call, '⚪')} {name} {price} · {WORD.get(call, call)} {v.get('agree', 0)}/{v.get('voters', 0)} · {v.get('avg_score', '-')}")
+            word = call_label(v).upper() if call in WORD else call
+            lines.append(f"{EMOJI.get(call, '⚪')} {name} {price} · {word} {v.get('agree', 0)}/{v.get('voters', 0)} · {v.get('avg_score', '-')}")
     if not picks:
         lines.append("No stock passed every filter today.")
     if site:

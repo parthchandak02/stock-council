@@ -44,7 +44,72 @@ def calls(conn) -> pd.DataFrame:
     df["call"] = df["verdict"].map(lambda v: json.loads(v).get("call"))
     df["score"] = df["verdict"].map(lambda v: json.loads(v).get("avg_score"))
     df["days"] = (pd.to_datetime(df["now_day"]) - pd.to_datetime(df["day"])).dt.days
+    # the market over the same days (Nifty 50 / S&P 500): a buy that rose 2% while the market rose 3% lagged it
+    idx = index_closes(conn)
+    df["mkt"] = [_idx_ret(idx, d, n) for d, n in zip(df["day"], df["now_day"])]
+    df["vs"] = df["ret"] - df["mkt"]
     return df.sort_values(["day", "run_id"], ascending=False)
+
+
+def index_closes(conn) -> pd.Series:
+    """The market index's daily closes by date (cached daily by charts.index)."""
+    from .charts import index
+    pts = (index(conn, "1y") or {}).get("points") or []
+    return pd.Series({p["t"]: p["v"] for p in pts if p.get("v")}, dtype=float).sort_index()
+
+
+def _idx_at(idx: pd.Series, day: str | None) -> float | None:
+    if idx.empty or not day:
+        return None
+    s = idx[idx.index <= day]
+    return float(s.iloc[-1]) if len(s) else None
+
+
+def _idx_ret(idx: pd.Series, a: str, b: str | None) -> float:
+    x, y = _idx_at(idx, a), _idx_at(idx, b)
+    return (y / x - 1) * 100 if x and y else float("nan")
+
+
+HORIZONS = [("1 week", 5), ("1 month", 21), ("3 months", 63)]
+
+
+def vs_market(conn, df: pd.DataFrame) -> list[dict]:
+    """For buys and sells: after 1 week / 1 month / 3 months of trading days, did the call beat the market?
+    A buy beats it by rising more; a sell by falling more (or rising less)."""
+    if df.empty:
+        return []
+    df = df.drop_duplicates(["isin", "day"])
+    df = df[df["call"].isin(["BUY", "SELL"])]
+    idx = index_closes(conn)
+    days = [r[0] for r in conn.execute(f"SELECT DISTINCT date FROM daily WHERE exch='{PX}' ORDER BY date")]
+    pos = {d: i for i, d in enumerate(days)}
+    out = []
+    for label, n in HORIZONS:
+        rows = []
+        for _, r in df.iterrows():
+            i = pos.get(r["day"])
+            if i is None or i + n >= len(days):
+                continue
+            end = days[i + n]
+            p0, p1 = _close_on(conn, r["isin"], r["day"]), _close_on(conn, r["isin"], end)
+            m = _idx_ret(idx, r["day"], end)
+            if not p0 or not p1 or m != m:
+                continue
+            ret = (p1 * split_factor_since(conn, r["isin"], end) / (p0 * split_factor_since(conn, r["isin"], r["day"])) - 1) * 100
+            beat = ret > m if r["call"] == "BUY" else ret < m
+            rows.append((ret, m, beat))
+        out.append({"label": label, "n": len(rows), "beat": sum(1 for x in rows if x[2]),
+                    "avg": round(sum(x[0] for x in rows) / len(rows), 1) if rows else None,
+                    "mkt": round(sum(x[1] for x in rows) / len(rows), 1) if rows else None})
+    return out
+
+
+def _close_on(conn, isin: str, day: str) -> float | None:
+    ids = aliases(conn, isin)
+    r = conn.execute(
+        f"SELECT COALESCE(MAX(CASE WHEN exch='{PX}' THEN close END), MAX(close)) FROM daily "
+        f"WHERE isin IN ({','.join('?' * len(ids))}) AND date=?", (*ids, day)).fetchone()
+    return float(r[0]) if r and r[0] else None
 
 
 def summary(df: pd.DataFrame) -> dict:
@@ -53,8 +118,10 @@ def summary(df: pd.DataFrame) -> dict:
     df = df.drop_duplicates(["isin", "day"])  # a stock judged twice the same day counts once
     by_call = []
     for call, g in df.groupby("call"):
+        m = g["mkt"].dropna()
         by_call.append({"call": call, "n": len(g), "avg": round(float(g["ret"].mean()), 1),
-                        "up": int((g["ret"] > 0).sum())})
+                        "up": int((g["ret"] > 0).sum()),
+                        "mkt": round(float(m.mean()), 1) if len(m) else None})
     by_ai: dict[str, dict] = {}
     for _, r in df.iterrows():
         for o in json.loads(r["opinions"] or "[]"):

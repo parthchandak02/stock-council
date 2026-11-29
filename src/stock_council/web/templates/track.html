@@ -3,7 +3,7 @@
 {% block main %}
 <a class="back" href="{{ B }}/history">{{ icon('back', 16) }}History</a>
 <div class="pagehead"><div><h1>Track record</h1>
-  <p>Price change from each call to the latest close, split-adjusted.{% if max_days < 5 %} Early days: the oldest call is {{ max_days }} day{{ 's' if max_days != 1 }} old.{% endif %}</p></div></div>
+  <p>Price change from each call to the latest close, split-adjusted, next to the {{ index_name }} over the same days.{% if max_days < 5 %} Early days: the oldest call is {{ max_days }} day{{ 's' if max_days != 1 }} old.{% endif %}</p></div></div>
 
 {% if sum.by_call %}
 <section class="panel"><div class="grid top" style="--n:{{ [sum.by_call|length, 4]|min }}">
@@ -12,9 +12,26 @@
   <div><div class="lab"><span>{{ c.n }} call{{ 's' if c.n != 1 }}</span>{{ verdict({'call': c.call}) }}</div>
     <div class="val {{ 'good' if good else 'bad' if bad }}">{{ '%+.1f'|format(c.avg) }}<small>% avg</small></div>
     <div class="gauge"><i class="bg-{{ 'good' if c.up / c.n >= 0.5 else 'warn' }}" style="width:{{ (c.up / c.n * 100)|round(0) }}%"></i><u style="left:50%"></u></div>
-    <div class="gl"><span>{{ c.up }} of {{ c.n }} went up</span><span>half</span></div></div>
+    <div class="gl"><span>{{ c.up }} of {{ c.n }} went up</span><span>half</span></div>
+    {% if c.mkt is not none %}<div class="gl"><span>{{ index_name }} {{ c.mkt|sgn }}% over the same days</span></div>{% endif %}</div>
 {% endfor %}
 </div></section>
+
+<section class="panel">
+  <div class="ph"><h2>{{ icon('chart', 16) }}Against the market</h2><span class="r">buys and sells vs the {{ index_name }}</span></div>
+  <div class="grid c3 stats vsm">
+  {% for h in vs %}
+    <div><div class="lab"><span>After {{ h.label }}</span></div>
+    {% if h.n %}
+      <div class="val {{ 'good' if h.beat * 2 > h.n else 'bad' if h.beat * 2 < h.n }}">{{ h.beat }}<small> of {{ h.n }} beat it</small></div>
+      <div class="hint">Calls {{ h.avg|sgn }}% · {{ index_name }} {{ h.mkt|sgn }}%</div>
+    {% else %}
+      <div class="val word faint">Not yet</div><div class="hint">No call is {{ h.label }} old yet</div>
+    {% endif %}</div>
+  {% endfor %}
+  </div>
+  <div class="panel-foot"><span class="faint small">A buy beats the market by rising more than it; a sell by falling more, or rising less. Holds and splits aren't scored.</span></div>
+</section>
 
 <div class="two">
   <section class="panel">
@@ -22,7 +39,7 @@
     <div class="rows">
     {% for r in rows %}
       <a class="callrow" title="{{ (r.name or r.symbol)|nice }}: {{ '%+.1f'|format(r.ret) if r.ret == r.ret else 'no price' }}% since the call" href="{{ B }}/stock/{{ r.run_id }}/{{ r.isin }}">
-        <span class="nm"><b>{{ (r.name or r.symbol)|nice }}</b><span>{{ r.day|day }} · {{ M.cur }}{{ '%.2f'|format(r.call_price) }} → {{ M.cur }}{{ '%.2f'|format(r.now) if r.now else '–' }}</span></span>
+        <span class="nm"><b>{{ (r.name or r.symbol)|nice }}</b><span>{{ r.day|day }} · {{ M.cur }}{{ '%.2f'|format(r.call_price) }} → {{ M.cur }}{{ '%.2f'|format(r.now) if r.now else '–' }}{% if r.mkt == r.mkt %} · {{ index_name }} {{ r.mkt|sgn }}%{% endif %}</span></span>
         {{ verdict({'call': r.call}) }}
         <span class="dbar hide-s" aria-hidden="true">{% if r.ret == r.ret %}<i class="{{ 'pos' if r.ret >= 0 else 'neg' }}" style="{{ 'left' if r.ret >= 0 else 'right' }}:50%;width:{{ [r.ret|abs / (maxret or 1) * 50, 1]|max }}%"></i>{% endif %}</span>
         <b class="r {{ 'pos' if r.ret > 0 else 'neg' if r.ret < 0 }}">{{ '%+.1f'|format(r.ret) if r.ret == r.ret else '–' }}%</b>

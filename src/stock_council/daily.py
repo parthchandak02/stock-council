@@ -13,7 +13,7 @@ import threading
 from datetime import datetime, timezone
 
 from . import council
-from .config import IS_US
+from .config import IS_US, market_now
 from .exchanges import update as _update_in
 from .factsheet import build, render_markdown
 from .nse_api import NSE
@@ -179,6 +179,12 @@ def run_screen_job(kind: str = "daily", max_stocks: int = 20, require_today: boo
         from .settings import evening_screen
         from .universe import funnel as screen_funnel
         scr = evening_screen(st)
+        # A screen that reads delivery waits for NSE's delivery file (posted after the price file, some nights
+        # after 8:15 PM). The timer retries every 15 minutes; after 22:30 it runs with BSE's delivery alone.
+        if (not IS_US and kind == "daily" and any(str(r[0]).startswith("delivery") for r in scr["rules"])
+                and not conn.execute("SELECT 1 FROM fetched WHERE date=? AND kind='nse_deliv' AND status='ok'", (latest,)).fetchone()
+                and market_now().strftime("%H:%M") < "22:30"):
+            raise NothingToDo(f"waiting for NSE's delivery file for {latest}")
         _run_set(conn, run_id, stage="filter")
         res = screen_funnel(scr["rules"], conn)
         keep = ("isin", "symbol", "name", "price", "change_1d", "spike_x", "volume", "mcap", "pe", "roe", "de", "delivery")

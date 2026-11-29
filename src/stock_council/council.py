@@ -35,6 +35,10 @@ ADDED_V2 = COUNCIL[-2:]          # added Nov 2026; merged once into councils sav
 EFFORTS = ["off", "low", "medium", "high"]   # how hard each model thinks before answering
 NEWS_MODEL = "deepseek/deepseek-v4.1-flash"
 NEWS_ENGINE = "parallel"
+# The skeptic (Nov 2026): before the vote, one model writes the strongest case AGAINST the stock, and every
+# voter reads it. All nine read the same sheet and news, so without it they tend to agree (22 of 22 buys
+# were "Stepwise Buy" in the first week). It does not vote.
+SKEPTIC_MODEL = "anthropic/claude-haiku-5.5"
 
 # Dad's prompt (his words, Nov 2026). Editable later from the site's settings page.
 DEFAULT_PROMPT = """Answer in max 12 lines, pointwise and short, and analyze thoroughly based on the following institutional criteria:
@@ -75,6 +79,16 @@ SYSTEM = SYSTEM.replace("a {where}", "a US" if IS_US else "an Indian").replace(
     "{cur}", "$" if IS_US else "₹")
 
 VOTE_GROUP = {"buy": "BUY", "stepwise buy": "BUY", "hold": "HOLD", "stepwise sell": "SELL", "sell": "SELL"}
+# How a result reads on the site and in WhatsApp. A buy where most of the buyers said "Stepwise Buy" is a
+# cautious buy-in-parts, not a plain buy, and says so (Nov 2026: every evening buy so far was stepwise).
+LABELS = ["Buy", "Buy in steps", "Hold", "Split", "Sell in steps", "Sell"]
+
+
+def call_label(v: dict | None) -> str:
+    v = v or {}
+    steps = str(v.get("flavour") or "").lower().startswith("stepwise")
+    return {"BUY": "Buy in steps" if steps else "Buy", "SELL": "Sell in steps" if steps else "Sell",
+            "HOLD": "Hold", "NO CONSENSUS": "Split"}.get(v.get("call"), "–")
 
 
 def _key() -> str:
@@ -160,10 +174,34 @@ def _parse(text: str) -> dict:
     return d
 
 
-def ask_member(member: dict, prompt: str, sheet_md: str, news: str, ctx: dict | None = None) -> dict:
+def skeptic(sheet_md: str, news: str, ctx: dict | None = None) -> dict:
+    """The strongest honest case against buying, from the sheet and news only. Never fails the run."""
+    prompt = ("You are the skeptic on an investment council. Your only job is to make the strongest honest case "
+              "AGAINST buying this stock now, so the voters hear it before they decide.\n"
+              "Use only the fact sheet and news below; every point must rest on a number or fact from them.\n"
+              "Look hardest at: why volume jumped and whether it was real buying (delivery or off-exchange share), "
+              "price falling on the volume, valuation against growth, debt and cash flow, owners selling, pledges, "
+              "and anything in the news that could go wrong.\n"
+              "Reply with 3 to 6 short bullet points, most serious first. No recommendation, no score, no case for.\n\n"
+              f"=== FACT SHEET ===\n{sheet_md}\n\n=== NEWS DIGEST ===\n{news}")
     t0 = time.time()
+    try:
+        data = _chat(SKEPTIC_MODEL, [{"role": "user", "content": prompt}], max_tokens=4000,
+                     purpose="skeptic", ctx=ctx, effort="low")
+        text = (data["choices"][0]["message"].get("content") or "").strip()
+        u = data.get("usage") or {}
+        return {"text": text, "model": SKEPTIC_MODEL, "cost": u.get("cost"), "seconds": round(time.time() - t0, 1)}
+    except Exception as e:
+        log.warning("skeptic failed: %s", e)
+        return {"text": "", "model": SKEPTIC_MODEL, "error": str(e)[:300]}
+
+
+def ask_member(member: dict, prompt: str, sheet_md: str, news: str, ctx: dict | None = None, against: str = "") -> dict:
+    t0 = time.time()
+    case = (f"\n\n=== THE CASE AGAINST (from the council's skeptic; deliberately one-sided. Weigh each point "
+            f"against the fact sheet: accept what holds, reject what doesn't, and say which in your lines) ===\n{against}") if against else ""
     msgs = [{"role": "system", "content": SYSTEM},
-            {"role": "user", "content": f"{prompt}\n\n=== FACT SHEET ===\n{sheet_md}\n\n=== NEWS DIGEST ===\n{news}"}]
+            {"role": "user", "content": f"{prompt}\n\n=== FACT SHEET ===\n{sheet_md}\n\n=== NEWS DIGEST ===\n{news}{case}"}]
     out = {"name": member["name"], "model": member["model"], "effort": member.get("effort") or "medium"}
     try:
         effort = member.get("effort") or "medium"
@@ -212,17 +250,19 @@ def run(sheet: dict, sheet_md: str, prompt: str = DEFAULT_PROMPT, members=COUNCI
     ctx = {**(ctx or {}), "isin": (ctx or {}).get("isin") or sheet.get("isin"),
            "symbol": sheet.get("nse_symbol") or sheet.get("bse_symbol")}
     news = news_digest(sheet["name"], sheet.get("nse_symbol") or sheet.get("bse_symbol"), ctx=ctx)
+    news["against"] = skeptic(sheet_md, news["text"], ctx=ctx)
     if on_news:
         on_news(news)
     slots: list[dict] = [{"name": m["name"], "model": m["model"], "pending": True} for m in members]
     with cf.ThreadPoolExecutor(max_workers=len(members)) as ex:
-        futs = {ex.submit(ask_member, m, prompt, sheet_md, news["text"], ctx): i for i, m in enumerate(members)}
+        futs = {ex.submit(ask_member, m, prompt, sheet_md, news["text"], ctx, news["against"].get("text") or ""): i
+                for i, m in enumerate(members)}
         for fut in cf.as_completed(futs):
             slots[futs[fut]] = fut.result()
             if on_opinion:
                 on_opinion(list(slots))
     opinions = slots
-    costs = [o.get("cost") or 0 for o in opinions] + [news.get("cost") or 0]
+    costs = [o.get("cost") or 0 for o in opinions] + [news.get("cost") or 0, news["against"].get("cost") or 0]
     return {"news": news, "opinions": opinions, "verdict": tally(opinions),
             "cost_usd": round(sum(costs), 4), "prompt": prompt}
 

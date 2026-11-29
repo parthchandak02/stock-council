@@ -17,7 +17,7 @@
       {% if p.status in ('news', 'council') %}
         {{ ring(p.opinions or [], v) }}<div><strong class="muted">{{ icon('spin', 15, 'spin') }} {{ 'Searching news' if p.status == 'news' else 'Voting' }}</strong><span>answers appear as they arrive</span></div>
       {% else %}
-        {{ ring(p.opinions, v) }}<div><strong>{{ v.flavour if v.call in ('BUY', 'SELL') and v.flavour else word }}</strong>
+        {{ ring(p.opinions, v) }}<div><strong>{{ call_label(v) if v.call in ('BUY', 'SELL', 'HOLD', 'NO CONSENSUS') else word }}</strong>
         <span>{% if v.votes %}{{ v.votes.BUY or 0 }} buy · {{ v.votes.HOLD or 0 }} hold · {{ v.votes.SELL or 0 }} sell{% endif %}{% if v.avg_score %} · avg {{ v.avg_score }}{% endif %}</span>
         {% if v.min_score is not none and v.max_score is not none %}<span class="faint" style="display:block;font-size:12px">scores {{ v.min_score }} to {{ v.max_score }}</span>{% endif %}</div>
       {% endif %}
@@ -84,11 +84,16 @@
         <div class="wrow"><span class="wl">{{ n.label }}</span><b class="wv">{{ n.num }}{% if n.unit %}<small>{{ n.unit }}</small>{% endif %}</b><span class="chip {{ n.tone }}">{{ {'warn':'Watch','bad':'Risk'}[n.tone] }}</span></div>
       {% endfor %}</div>
       {% else %}<div class="pb muted small">Nothing stands out: every number is in its healthy range.</div>{% endif %}
+      {% set q0 = ((f.quarters or [])|selectattr('sales')|list or [{}])[0] %}{% set a0 = (f.annual or [{}])[0] %}
+      {% set dates = [('Prices', s.as_of|day if s.as_of else ''), ('latest quarter', q0.quarter_end|month), ('latest year', a0.fy_end|month)] %}
+      {% if IS_US %}{% set oc = s.ownership_changes_us or {} %}{% set dates = dates + [('funds', oc.funds_quarter_end|month), ('insiders', 'last 90 days' if s.insiders else '')] %}
+      {% else %}{% set dates = dates + [('owners', ((s.shareholding or [{}])[0]).quarter|month)] %}{% endif %}
+      <p class="asof faint small" title="How old each kind of number is">{{ icon('clock', 13) }}{% for k, d in dates if d %}<span>{{ k }} {{ d }}</span>{% endfor %}</p>
       <details class="peek allnums"><summary>{{ icon('shield', 14) }}All {{ nums|length }} numbers · {{ okn }} OK{{ icon('chevdown', 14, 'tw') }}</summary>
       <div class="grid">
       {% for n in nums %}
         <div><div class="lab"><span>{{ n.label }}</span>{% if n.tone in ('good','warn','bad') %}<span class="chip {{ n.tone }}">{{ {'good':'OK','warn':'Watch','bad':'Risk'}[n.tone] }}</span>{% endif %}</div>
-          <div class="val {{ 'word' if not n.num[:1].isdigit() and n.num[:1] not in '-₹$' }}">{{ n.num }}{% if n.unit %}<small>{{ n.unit }}</small>{% endif %}</div>
+          <div class="val {{ 'word' if not n.num[:1].isdigit() and n.num[:1] not in '-+−₹$' }}">{{ n.num }}{% if n.unit %}<small>{{ n.unit }}</small>{% endif %}</div>
           {% if n.gauge %}{{ gauge(n.gauge.pct, n.tone if n.tone in ('good','warn','bad') else 'na', n.gauge.lim, n.gauge.l, n.gauge.r, n.gauge.band) }}{% else %}<div class="hint">{{ n.hint }}</div>{% endif %}
         </div>
       {% endfor %}
@@ -101,7 +106,7 @@
 
   <div class="col">
     <section class="panel aisaid">
-      <div class="ph"><h2>{{ icon('council', 16) }}What each AI said</h2><span class="r">{% if show_costs() and p.opinions %}{{ cost(((p.opinions or [])|selectattr('cost')|sum(attribute='cost')) + ((p.news or {}).get('cost') or 0), 'this check ') }}{% else %}tap to read{% endif %}</span></div>
+      <div class="ph"><h2>{{ icon('council', 16) }}What each AI said</h2><span class="r">{% if show_costs() and p.opinions %}{{ cost(((p.opinions or [])|selectattr('cost')|sum(attribute='cost')) + ((p.news or {}).get('cost') or 0) + (((p.news or {}).get('against') or {}).get('cost') or 0), 'this check ') }}{% else %}tap to read{% endif %}</span></div>
       <div>
       {% for o in (p.opinions or []) %}
       {% if o.pending %}
@@ -168,6 +173,13 @@
     {% endcall %}
     {% endif %}
 
+    {% set ag = (p.news or {}).get('against') or {} %}
+    {% if ag.text %}
+    <details class="panel fold" id="against">
+      <summary class="ph"><h2>{{ icon('shield', 16) }}The case against</h2><span class="r"><span class="fold-sum">every AI read this before voting</span>{{ icon('chevdown', 14, 'tw') }}</span></summary>
+      <div class="pb md">{{ ag.text | md | safe }}</div>
+    </details>
+    {% endif %}
     <details class="panel fold" id="news" {{ 'open' if p.status in ('news','council') }}>
       <summary class="ph"><h2>{{ icon('news', 16) }}News the AIs read</h2><span class="r">{{ cost((p.news or {}).get('cost')) }}{{ icon('chevdown', 14, 'tw') }}</span></summary>
       <div class="pb md">{{ (p.news or {}).get('text') | md | safe }}</div>

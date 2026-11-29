@@ -13,12 +13,14 @@ echo "copying data..."
 sqlite3 /srv/stock-council/data/stock-council.db ".backup $TMP/stock-council.db"
 sqlite3 /srv/stock-council/data/us.db ".backup $TMP/us.db"
 cp /srv/stock-council/data/*.pkl "$TMP/" 2>/dev/null || true
-SC_DATA_DIR=$TMP uv run python scripts/page_sweep.py
-SC_DATA_DIR=$TMP SC_MARKET=us uv run python scripts/page_sweep.py
 SC_DATA_DIR=$TMP SC_US_UPSTREAM=http://127.0.0.1:8399 nohup uv run uvicorn stock_council.web.app:app --port 8398 >"$TMP/in.log" 2>&1 &
 SC_DATA_DIR=$TMP SC_MARKET=us nohup uv run uvicorn stock_council.web.app:app --port 8399 >"$TMP/us.log" 2>&1 &
 sleep 8; curl -s -o /dev/null --max-time 120 http://127.0.0.1:8398/screener; curl -s -o /dev/null --max-time 120 http://127.0.0.1:8399/screener
 node ~/.claude/skills/design-principles/scripts/ux-check.mjs --config ux-check.json
+# the page sweep runs after the screenshots: it leaves the Screener on other screens, which would show up as
+# changes against the live pictures
+SC_DATA_DIR=$TMP uv run python scripts/page_sweep.py
+SC_DATA_DIR=$TMP SC_MARKET=us uv run python scripts/page_sweep.py
 # Pages that look different from what is live must be looked at by a person before they ship
 # (28 Nov 2026: the Settings switch was stretched into a blob and every size check still passed).
 if [ -d cook/stills/ux/changes ] && [ "${SC_REVIEWED:-}" != 1 ]; then

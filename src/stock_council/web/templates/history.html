@@ -22,7 +22,7 @@
           {% if r.status == 'running' %}<span class="chip none">{{ icon('spin', 13, 'spin') }}Running</span>
           {% elif r.status == 'failed' %}<span class="chip sell">Failed</span>
           {% elif r.kind == 'on_demand' %}{{ verdict((r.pick or {}).verdict) }}
-          {% else %}<span class="tally"><span class="buy">{{ r.buys }} buy</span>{% if r.sells %} · <span class="sell">{{ r.sells }} sell</span>{% endif %}</span>{% endif %}
+          {% else %}<span class="tally">{% for n, lab, cls in r.tally %}{{ ' · ' if not loop.first }}<span class="{{ cls }}">{{ n }} {{ lab }}</span>{% endfor %}{% if not r.tally %}<span class="buy">0 buy</span>{% endif %}</span>{% endif %}
         </span>
         {{ icon('chev', 16, 'chev') }}
       </a>

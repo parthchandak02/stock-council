@@ -544,6 +544,9 @@ def history(request: Request):
         run["n"] = conn.execute("SELECT count(*) FROM picks WHERE run_id=?", (run["id"],)).fetchone()[0]
         run["buys"] = sum(1 for v in verdicts if v.get("call") == "BUY")
         run["sells"] = sum(1 for v in verdicts if v.get("call") == "SELL")
+        labs = [call_label(v) for v in verdicts]   # same words as Today: "buy in steps" when that's what they said
+        run["tally"] = [(labs.count(l), l.lower(), {"Hold": "hold", "Split": "split"}.get(l, "buy" if l.startswith("Buy") else "sell"))
+                        for l in CALL_LABELS if labs.count(l)]
         if run["kind"] == "on_demand":
             p = conn.execute("SELECT name, symbol, isin, verdict FROM picks WHERE run_id=?", (run["id"],)).fetchone()
             run["pick"] = dict(p) | {"verdict": json.loads(p["verdict"]) if p and p["verdict"] else {}} if p else None
@@ -572,7 +575,7 @@ def settings_page(request: Request, saved: str = "", sent: str = ""):
     spend = spend_summary(30)
     names = {m["model"]: m["name"] for m in st["council_all"]}
     for r in spend["by_model"]:
-        r["name"] = "News search" if r["model"] == "news" else names.get(r["model"], r["model"].split("/")[-1])
+        r["name"] = {"news": "News search", "skeptic": "Skeptic (case against)"}.get(r["model"]) or names.get(r["model"], r["model"].split("/")[-1])
     return tpl.TemplateResponse(request, "settings.html", {
         "st": st, "catalogue": cat, "efforts": EFFORTS, "saved": saved, "sent": sent, "nav": "settings",
         "spend": spend, "key": openrouter_key(), "evening": evening_screen(st),

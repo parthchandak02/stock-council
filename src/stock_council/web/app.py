@@ -236,22 +236,49 @@ def _warm():
 
 
 @app.on_event("startup")
-def _resume():
-    """Checks and screens started from the site run inside this process, so a restart (a deploy) cut them
-    off and left them "running" for good (TCS, 30 Nov 2026). Carry each one on where it stopped."""
+def _watchdog():
+    """Nothing stays "running" for ever (TCS, 30 Nov 2026: a deploy restart cut a check off mid-news).
+    Every minute: a check or screen started from the site that this process is not working on is carried on
+    where it stopped; an evening run (a separate service) with no end after an hour is marked as stopped,
+    so the timer can try it once more."""
+    import time
     from ..daily import run_custom, run_one, run_screen_job
-    conn = db()
-    for r in conn.execute("SELECT id, kind FROM runs WHERE status='running' AND kind IN ('on_demand', 'custom', 'manual')").fetchall():
-        rid, kind = r["id"], r["kind"]
-        todo = [dict(x) for x in conn.execute(
-            "SELECT isin, symbol, name FROM picks WHERE run_id=? AND status NOT IN ('done')", (rid,))]
-        if kind == "on_demand" and todo:
-            threading.Thread(target=_quiet, args=(run_one, todo[0]["symbol"], rid), daemon=True).start()
-        elif kind == "custom" and todo:
-            threading.Thread(target=_quiet, args=(run_custom, rid, todo), daemon=True).start()
-        elif kind == "manual":
-            threading.Thread(target=_quiet, args=(lambda i: run_screen_job("manual", run_id=i), rid), daemon=True).start()
-        log.info("resumed run %s (%s) after a restart", rid, kind)
+
+    def tick():
+        conn = db()
+        for r in conn.execute("SELECT id, kind, started FROM runs WHERE status='running'").fetchall():
+            rid, kind = r["id"], r["kind"]
+            if kind in ("on_demand", "custom", "manual"):
+                if rid in ACTIVE or conn.execute(   # just started: its thread may not have begun yet
+                        "SELECT 1 FROM runs WHERE id=? AND replace(substr(started,1,19),'T',' ') > datetime('now','-2 minutes')", (rid,)).fetchone():
+                    continue
+                todo = [dict(x) for x in conn.execute(
+                    "SELECT isin, symbol, name FROM picks WHERE run_id=? AND status NOT IN ('done')", (rid,))]
+                if kind == "on_demand" and todo:
+                    _bg(rid, run_one, todo[0]["symbol"], rid)
+                elif kind == "custom" and todo:
+                    _bg(rid, run_custom, rid, todo)
+                elif kind == "manual":
+                    _bg(rid, lambda i: run_screen_job("manual", run_id=i), rid)
+                else:   # nothing left to do: it finished without saying so
+                    conn.execute("UPDATE runs SET status='done', stage='done' WHERE id=?", (rid,)); conn.commit()
+                log.warning("carried on run %s (%s), which had stopped", rid, kind)
+            elif kind == "daily" and conn.execute(
+                    "SELECT 1 FROM runs WHERE id=? AND replace(substr(started,1,19),'T',' ') < datetime('now','-60 minutes')", (rid,)).fetchone():
+                conn.execute("UPDATE runs SET status='failed', stage='done', error=? WHERE id=?",
+                             ("Stopped part-way (the server restarted). The evening timer tries once more.", rid))
+                conn.commit()
+                log.warning("marked evening run %s as stopped", rid)
+
+    def loop():
+        time.sleep(5)   # let the site finish starting
+        while True:
+            try:
+                tick()
+            except Exception as e:
+                log.warning("watchdog: %s", e)
+            time.sleep(60)
+    threading.Thread(target=loop, daemon=True).start()
 
 
 US_UPSTREAM = os.environ.get("SC_US_UPSTREAM", "http://127.0.0.1:8307")
@@ -512,7 +539,7 @@ def check(request: Request, symbol: str = Form(...)):
     other, elsewhere = find_other(q)
     if hit and (hit["score"] == 100 or not elsewhere):
         run_id = start_run("on_demand")
-        threading.Thread(target=_quiet, args=(run_one, hit["symbol"], run_id), daemon=True).start()
+        _bg(run_id, run_one, hit["symbol"], run_id)
         return RedirectResponse(B + f"/run/{run_id}", status_code=303)
     return tpl.TemplateResponse(request, "pick.html", {"q": q, "hits": find(conn, q, 8), "other": other,
                                                        "elsewhere": elsewhere, "nav": ""})
@@ -539,8 +566,11 @@ def screen_now():
     if busy:
         return RedirectResponse(B + f"/run/{busy['id']}", status_code=303)
     run_id = start_run("manual")
-    threading.Thread(target=_quiet, args=(lambda rid: run_screen_job("manual", run_id=rid), run_id), daemon=True).start()
+    _bg(run_id, lambda rid: run_screen_job("manual", run_id=rid), run_id)
     return RedirectResponse(B + f"/run/{run_id}", status_code=303)
+
+
+ACTIVE: set[int] = set()   # runs this process is working on right now
 
 
 def _quiet(fn, *args):
@@ -548,6 +578,17 @@ def _quiet(fn, *args):
         fn(*args)
     except Exception:
         pass  # stored on the run row and shown on its page
+
+
+def _bg(run_id: int, fn, *args) -> None:
+    """Run fn in the background and remember that run_id is being worked on (the watchdog's evidence)."""
+    def go():
+        ACTIVE.add(run_id)
+        try:
+            _quiet(fn, *args)
+        finally:
+            ACTIVE.discard(run_id)
+    threading.Thread(target=go, daemon=True).start()
 
 
 @app.get("/how")
@@ -875,11 +916,11 @@ async def council_batch(request: Request):
         return RedirectResponse(B + "/screener", status_code=303)
     if len(picks) == 1:
         run_id = start_run("on_demand")
-        threading.Thread(target=_quiet, args=(run_one, picks[0][1], run_id), daemon=True).start()
+        _bg(run_id, run_one, picks[0][1], run_id)
     else:
         run_id = start_run("custom")
         items = [{"isin": i, "symbol": s, "name": s} for i, s in picks]
-        threading.Thread(target=_quiet, args=(run_custom, run_id, items), daemon=True).start()
+        _bg(run_id, run_custom, run_id, items)
     return RedirectResponse(B + f"/run/{run_id}", status_code=303)
 
 

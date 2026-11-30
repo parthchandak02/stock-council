@@ -85,9 +85,13 @@ def not_time_yet() -> str | None:
         return "not a scheduled day"
     if now.strftime("%H:%M") < sc.get("time", "20:15"):
         return f"scheduled for {sc.get('time')} India time"
-    if conn.execute("SELECT 1 FROM runs WHERE kind='daily' AND status IN ('running','done','failed') AND day=?",
+    if conn.execute("SELECT 1 FROM runs WHERE kind='daily' AND status IN ('running','done') AND day=?",
                     (ist_today(),)).fetchone():
-        return "today's run already started, done or failed (see History)"
+        return "today's run already started or done (see History)"
+    # a run that stopped part-way (server restart) gets one more try; two failures in a day means look at it
+    if conn.execute("SELECT count(*) FROM runs WHERE kind='daily' AND status='failed' AND day=?",
+                    (ist_today(),)).fetchone()[0] >= 2:
+        return "today's run failed twice (see History)"
     return None
 
 

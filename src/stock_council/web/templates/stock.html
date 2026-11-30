@@ -182,7 +182,9 @@
     {% endif %}
     <details class="panel fold" id="news" {{ 'open' if p.status in ('news','council') }}>
       <summary class="ph"><h2>{{ icon('news', 16) }}News the AIs read</h2><span class="r">{{ cost((p.news or {}).get('cost')) }}{{ icon('chevdown', 14, 'tw') }}</span></summary>
-      <div class="pb md">{{ (p.news or {}).get('text') | md | safe }}</div>
+      {% if (p.news or {}).get('text') %}<div class="pb md">{{ p.news.text | md | safe }}</div>
+      {% elif p.status in ('queued', 'facts', 'news') %}<div class="pb muted small">{{ icon('spin', 14, 'spin') }} Searching six months of news. This usually takes under a minute.</div>
+      {% else %}<div class="pb muted small">No news was found for this company.</div>{% endif %}
     </details>
   </div>
 </div>

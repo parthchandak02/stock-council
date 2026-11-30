@@ -860,3 +860,44 @@ h1{font-family:var(--brand);font-weight:400;letter-spacing:0;font-size:30px;line
 .asof{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0;padding:8px 16px;border-top:1px solid var(--line)} .asof span::first-letter{text-transform:uppercase}
 .tally .hold{color:var(--hold)} .tally .split{color:var(--split)}
 @media (max-width:540px){.hrow{grid-template-columns:minmax(0,1fr) minmax(0,max-content) 16px} .hrow .tally{display:block;white-space:normal;text-align:right;line-height:1.35;max-width:46vw} .hrow .tally>span{white-space:nowrap}}
+
+/* Header (29 Nov 2026, Parth): brand + Today/Screener on the left, search in the middle, market (a flag
+   dropdown) and Settings on the right. History lives inside Settings. Phones: brand, flag, search icon on
+   top; Today, Screener, Settings in the bottom bar. */
+.mktdd{position:relative;flex:none}
+.mktdd>summary{list-style:none;display:flex;align-items:center;gap:6px;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:9px;cursor:pointer;color:var(--mute)}
+.mktdd>summary::-webkit-details-marker{display:none}
+.mktdd>summary .flag{width:22px;height:15px}
+.mktdd[open]>summary{background:var(--raise);color:var(--ink)} .mktdd[open]>summary .tw{transform:rotate(180deg)}
+.mktmenu{position:absolute;right:0;top:calc(100% + 6px);min-width:170px;background:var(--surf);border:1px solid var(--line);border-radius:10px;box-shadow:var(--pop);padding:4px;z-index:30;display:flex;flex-direction:column}
+.mktmenu a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:7px;font-weight:500;color:var(--mute)}
+.mktmenu a:hover{background:var(--raise);color:var(--ink)} .mktmenu a.on{color:var(--ink)} .mktmenu a .ic{margin-left:auto;color:var(--focus)}
+.top .srch{position:relative;top:auto;z-index:auto;max-width:none;margin:0;padding:0 4px 0 12px;background:var(--bg);border:1px solid var(--line);border-radius:9px;height:38px;gap:8px}
+.top .srch:focus-within{border-color:var(--focus)}
+.top .srch input{border:0;background:transparent;padding:0;height:100%;border-radius:0;outline:none}
+.top .srch button{padding:5px 12px;font-size:13px}
+.top .srch .sug{left:0;right:0;max-width:none;margin:6px 0 0}
+@media (min-width:720px){
+  .top{gap:10px}
+  .top .tabs{display:contents}
+  .top .tabs a{order:2} .top .tabs a.tset{order:6}
+  .top .srch,.top .srch[hidden]{display:flex;order:3;flex:1 1 360px;max-width:520px;margin:0 auto}
+  .top .srch button{display:none}
+  .top .mktdd{order:5}
+  .srch-btn{display:none}
+}
+@media (max-width:719px){
+  .top{flex-wrap:wrap;row-gap:8px}
+  .top .mktdd{margin-left:auto}
+  .top .mktdd>summary{height:44px}
+  .top .srch{order:9;flex-basis:100%;height:44px}
+  .top .srch[hidden]{display:none}
+}
+.setlinks{display:grid;grid-template-columns:1fr 1fr}
+.setlinks a{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:60px;color:var(--ink)}
+.setlinks a+a{border-left:1px solid var(--line)}
+.setlinks a:hover{background:var(--raise)} .setlinks a>.ic:first-child{color:var(--mute)}
+.setlinks span{display:flex;flex-direction:column;min-width:0;flex:1} .setlinks b{font-weight:600} .setlinks small{color:var(--mute);font-size:13px}
+.setlinks .chev{color:var(--faint)}
+@media (max-width:540px){.setlinks{grid-template-columns:1fr} .setlinks a+a{border-left:0;border-top:1px solid var(--line)}}
+.mktdd[open]>.mktmenu{animation:none}

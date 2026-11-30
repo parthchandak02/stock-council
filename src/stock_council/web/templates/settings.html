@@ -6,6 +6,11 @@
   <span class="chip good big" id="savestate" aria-live="polite">{{ icon('check', 14) }}Saved</span></div>
 {% if saved %}<div class="note good">{{ icon('check', 16) }}<span>Saved. The next run uses it.{% if sent %} A verify link went to <b>{{ sent }}</b>.{% endif %}</span></div>{% endif %}
 
+<nav class="panel setlinks" aria-label="Past runs">
+  <a href="{{ B }}/history">{{ icon('history', 18) }}<span><b>History</b><small>Every run and the broker orders prepared</small></span>{{ icon('chev', 16, 'chev') }}</a>
+  <a href="{{ B }}/track">{{ icon('target', 18) }}<span><b>Track record</b><small>How the calls did, against the {{ 'S&P 500' if IS_US else 'Nifty 50' }}</small></span>{{ icon('chev', 16, 'chev') }}</a>
+</nav>
+
 <div class="two even">
 <div class="col">
   {% set sc = st.schedule %}

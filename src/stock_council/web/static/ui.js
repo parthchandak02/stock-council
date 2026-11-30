@@ -192,3 +192,11 @@ document.addEventListener('toggle', e => { if (e.target.matches && e.target.matc
   const open = () => { const d = location.hash && document.getElementById(location.hash.slice(1)); if (d && d.tagName === 'DETAILS') { d.open = true; d.scrollIntoView({block: 'start'}); } };
   open(); window.addEventListener('hashchange', open);
 })();
+
+// Market dropdown: closes on a tap outside it or Escape.
+(function () {
+  const dd = document.getElementById('mktdd');
+  if (!dd) return;
+  document.addEventListener('click', e => { if (dd.open && !dd.contains(e.target)) dd.open = false; });
+  dd.addEventListener('keydown', e => { if (e.key === 'Escape') { dd.open = false; dd.querySelector('summary').focus(); } });
+})();

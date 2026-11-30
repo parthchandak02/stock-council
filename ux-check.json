@@ -81,7 +81,10 @@
           "goto": "/screener"
         },
         {
-          "click": ".mkt a:has-text('US')"
+          "click": "#mktdd > summary"
+        },
+        {
+          "click": ".mktmenu a:has-text('US')"
         },
         {
           "expectPath": "/us/screener"
@@ -95,7 +98,10 @@
           "goto": "/us/history"
         },
         {
-          "click": ".mkt a:has-text('India')"
+          "click": "#mktdd > summary"
+        },
+        {
+          "click": ".mktmenu a:has-text('India')"
         },
         {
           "expectPath": "/history"

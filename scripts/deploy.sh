@@ -30,6 +30,13 @@ if [ -d cook/stills/ux/changes ] && [ "${SC_REVIEWED:-}" != 1 ]; then
 fi
 git push -q origin main
 (cd /srv/stock-council && git pull -q --ff-only)
+# A check or screen started from the site runs inside the site: let it finish first (up to 6 min).
+# The site also carries on any that a restart cuts off, so this only saves waiting.
+for _ in $(seq 1 36); do
+  busy=$(for d in stock-council us; do sqlite3 -readonly /srv/stock-council/data/$d.db "SELECT count(*) FROM runs WHERE status='running' AND kind IN ('on_demand','custom','manual') AND replace(substr(started,1,19),'T',' ') > datetime('now','-20 minutes')" 2>/dev/null || echo 0; done | awk '{s+=$1} END {print s+0}')
+  [ "${busy:-0}" = 0 ] && break
+  echo "waiting for $busy check(s) started from the site to finish..."; sleep 10
+done
 sudo systemctl restart stock-council-web stock-council-us-web
 sleep 25
 for u in / /screener /us/ /us/screener /settings; do

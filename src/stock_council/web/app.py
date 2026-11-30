@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import os
 import threading
+import logging
+log = logging.getLogger(__name__)
 from datetime import date
 from pathlib import Path
 
@@ -231,6 +233,25 @@ def _warm():
                 pass
             time.sleep(600)
     threading.Thread(target=go, daemon=True).start()
+
+
+@app.on_event("startup")
+def _resume():
+    """Checks and screens started from the site run inside this process, so a restart (a deploy) cut them
+    off and left them "running" for good (TCS, 30 Nov 2026). Carry each one on where it stopped."""
+    from ..daily import run_custom, run_one, run_screen_job
+    conn = db()
+    for r in conn.execute("SELECT id, kind FROM runs WHERE status='running' AND kind IN ('on_demand', 'custom', 'manual')").fetchall():
+        rid, kind = r["id"], r["kind"]
+        todo = [dict(x) for x in conn.execute(
+            "SELECT isin, symbol, name FROM picks WHERE run_id=? AND status NOT IN ('done')", (rid,))]
+        if kind == "on_demand" and todo:
+            threading.Thread(target=_quiet, args=(run_one, todo[0]["symbol"], rid), daemon=True).start()
+        elif kind == "custom" and todo:
+            threading.Thread(target=_quiet, args=(run_custom, rid, todo), daemon=True).start()
+        elif kind == "manual":
+            threading.Thread(target=_quiet, args=(lambda i: run_screen_job("manual", run_id=i), rid), daemon=True).start()
+        log.info("resumed run %s (%s) after a restart", rid, kind)
 
 
 US_UPSTREAM = os.environ.get("SC_US_UPSTREAM", "http://127.0.0.1:8307")

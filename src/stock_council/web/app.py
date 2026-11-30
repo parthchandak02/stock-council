@@ -176,6 +176,8 @@ def mcap(x) -> str:
 tpl.env.filters["mcap"] = mcap
 from ..council import LABELS as CALL_LABELS, call_label
 tpl.env.globals.update(call_label=call_label, CALL_LABELS=CALL_LABELS)
+from ..universe import HELP as MHELP
+tpl.env.globals["mhelp"] = MHELP
 tpl.env.tests["labelled"] = lambda v, lab: call_label(v) == lab
 
 

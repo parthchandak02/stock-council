@@ -901,3 +901,31 @@ h1{font-family:var(--brand);font-weight:400;letter-spacing:0;font-size:30px;line
 .setlinks .chev{color:var(--faint)}
 @media (max-width:540px){.setlinks{grid-template-columns:1fr} .setlinks a+a{border-left:0;border-top:1px solid var(--line)}}
 .mktdd[open]>.mktmenu{animation:none}
+
+/* Screener (29 Nov 2026, Parth): screens as a row of cards above the rules, so the table gets the full
+   width; plain explanations in the picker and on column headers. */
+.scrlayout{grid-template-columns:1fr;gap:14px}
+.screens{position:static;border:0;background:transparent}
+.screens .ph{display:none}
+.scrlist{flex-direction:row;flex-wrap:wrap;padding:0;gap:8px}
+.scr{flex:0 1 240px;border-color:var(--line);background:var(--surf);min-width:0}
+.scr.on{border-color:var(--focus);background:var(--raise)}
+.scr span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scrhead{display:none}
+@media (max-width:960px){.scrlist{flex-wrap:nowrap;overflow-x:auto}}
+.sel-opt.has-desc{align-items:flex-start;padding-top:8px;padding-bottom:8px}
+.sel-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sel-t small{font-size:12.5px;line-height:1.35;color:var(--mute);font-weight:400;white-space:normal}
+.sel-opt.has-desc .ic{margin-top:2px}
+.results th{white-space:normal;vertical-align:bottom;line-height:1.25;min-width:72px}
+.results th[data-help]{cursor:help}
+.results th[data-k][data-help]{cursor:pointer}
+.qh{all:unset;display:none;width:18px;height:18px;margin-left:4px;border-radius:50%;border:1px solid var(--line2);color:var(--mute);
+  font:600 11px/18px var(--sans);text-align:center;vertical-align:1px;cursor:pointer;position:relative}
+.qh::before{content:"";position:absolute;inset:-13px}
+@media (hover:none){.qh{display:inline-block}}
+.helptip{position:fixed;z-index:60;background:var(--ink);color:var(--bg);font:400 13.5px/1.45 var(--sans);padding:9px 12px;border-radius:9px;box-shadow:var(--pop);pointer-events:none;text-align:left}
+.helptip[hidden]{display:none}
+.tblwrap{position:relative}
+.tblwrap.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
+.results td:nth-child(2),.results th:nth-child(2){z-index:2}

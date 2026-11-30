@@ -52,10 +52,11 @@
       let group = null;
       [...sel.options].forEach((o, i) => {
         const t = o.textContent.trim();
-        if (f && !t.toLowerCase().includes(f)) return;
+        if (f && !t.toLowerCase().includes(f) && !(o.dataset.desc || '').toLowerCase().includes(f)) return;
         const g = o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : null;
         if (g && g !== group) { html += `<div class="sel-group">${g}</div>`; group = g; }
-        html += `<div class="sel-opt${o.selected ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${o.selected}">${t}${o.selected ? ICON('check') : ''}</div>`;
+        const d = o.dataset.desc ? `<small>${o.dataset.desc}</small>` : '';
+        html += `<div class="sel-opt${o.selected ? ' on' : ''}${d ? ' has-desc' : ''}" role="option" data-i="${i}" aria-selected="${o.selected}"><span class="sel-t">${t}${d}</span>${o.selected ? ICON('check') : ''}</div>`;
       });
       html += '</div>';
       const prev = pop.querySelector('.sel-search input');
@@ -199,4 +200,39 @@ document.addEventListener('toggle', e => { if (e.target.matches && e.target.matc
   if (!dd) return;
   document.addEventListener('click', e => { if (dd.open && !dd.contains(e.target)) dd.open = false; });
   dd.addEventListener('keydown', e => { if (e.key === 'Escape') { dd.open = false; dd.querySelector('summary').focus(); } });
+})();
+
+// Explanations for column headers (data-help): shown on hover where there is a mouse, and from the small
+// "?" button on touch screens. One floating box for the whole page.
+(function () {
+  let box = null, owner = null;
+  const hide = () => { if (box) box.hidden = true; owner = null; };
+  const show = el => {
+    if (!box) { box = document.createElement('div'); box.className = 'helptip'; box.setAttribute('role', 'tooltip'); document.body.appendChild(box); }
+    box.textContent = el.dataset.help; box.hidden = false; owner = el;
+    const r = el.getBoundingClientRect(), w = Math.min(280, innerWidth - 24);
+    box.style.width = w + 'px';
+    box.style.left = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 12)) + 'px';
+    const below = r.bottom + 8, h = box.offsetHeight;
+    box.style.top = (below + h < innerHeight - 8 ? below : Math.max(8, r.top - h - 8)) + 'px';
+  };
+  const hover = matchMedia('(hover: hover)').matches;
+  if (hover) {
+    document.addEventListener('mouseover', e => { const el = e.target.closest('[data-help]'); if (el && el !== owner) show(el); else if (!el && owner) hide(); });
+  }
+  document.addEventListener('click', e => {
+    const q = e.target.closest('.qh');
+    if (q) { e.preventDefault(); e.stopPropagation(); const el = q.closest('[data-help]'); if (owner === el) hide(); else show(el); return; }
+    if (!hover && owner && !e.target.closest('.helptip')) hide();
+  }, true);
+  addEventListener('scroll', hide, {passive: true, capture: true});
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+})();
+
+// Wide tables: a soft edge on the right while there is more to scroll to.
+(function () {
+  const mark = w => w.classList.toggle('more', w.scrollLeft + w.clientWidth < w.scrollWidth - 4);
+  const all = () => document.querySelectorAll('.tblwrap').forEach(w => { mark(w); if (!w.dataset.more) { w.dataset.more = 1; w.addEventListener('scroll', () => mark(w), {passive: true}); } });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', all); else all();
+  addEventListener('resize', all);
 })();

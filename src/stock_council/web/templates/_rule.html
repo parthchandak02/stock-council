@@ -2,7 +2,7 @@
 <div class="rule">
   <select name="m" aria-label="Measure">
     {% for g in ['Price & volume', 'Size & value', 'Quality', 'Growth', 'Cash', 'Owners'] %}<optgroup label="{{ g }}">
-      {% for key, m in metrics.items() if m[1] == g %}<option value="{{ key }}" {{ 'selected' if key == k }}>{{ m[0] }}{{ ' (' ~ m[2] ~ ')' if m[2] }}</option>{% endfor %}
+      {% for key, m in metrics.items() if m[1] == g %}<option value="{{ key }}" data-desc="{{ mhelp.get(key, m[3]) }}" {{ 'selected' if key == k }}>{{ m[0] }}{{ ' (' ~ m[2] ~ ')' if m[2] }}</option>{% endfor %}
     </optgroup>{% endfor %}
   </select>
   <select name="o" aria-label="Above or below" class="op"><option value=">" {{ 'selected' if o == '>' }}>above</option><option value="<" {{ 'selected' if o == '<' }}>below</option></select>

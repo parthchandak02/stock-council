@@ -74,8 +74,8 @@
         <button class="btn" id="askbtn" disabled>{{ icon('council', 15) }}<span>Ask the council</span></button></span></div>
       {% if res.hits %}
       <div class="tblwrap"><table class="tbl results" id="results">
-        <thead><tr><th class="ck"><span class="faint" title="Tick up to 10, then Ask the council">{{ icon('check', 13) }}</span></th><th data-k="name">Stock</th><th data-k="spark" title="Price over the last 3 months">3 months</th>
-        {% for k in cols %}<th data-k="{{ k }}" title="{{ metrics[k][3] }}">{{ metrics[k][0] }}{% if metrics[k][2] %} <span class="u">{{ metrics[k][2] }}</span>{% endif %}</th>{% endfor %}</tr></thead>
+        <thead><tr><th class="ck"><span class="faint" title="Tick up to 10, then Ask the council">{{ icon('check', 13) }}</span></th><th data-k="name">Stock</th><th data-k="spark" data-help="The price over the last 3 months.">3 months</th>
+        {% for k in cols %}{% set hp = mhelp.get(k, metrics[k][3]) %}<th data-k="{{ k }}"{% if hp %} data-help="{{ hp }}"{% endif %}>{{ metrics[k][0] }}{% if metrics[k][2] %} <span class="u">{{ metrics[k][2] }}</span>{% endif %}{% if hp %}<button type="button" class="qh" aria-label="What is {{ metrics[k][0] }}?">?</button>{% endif %}</th>{% endfor %}</tr></thead>
         <tbody>
         {% set top = (res.hits|map(attribute='spike_x')|reject('none')|max) if 'spike_x' in cols else 1 %}
         {% for h in res.hits %}

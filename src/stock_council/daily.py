@@ -227,7 +227,10 @@ def run_one(symbol: str, run_id: int | None = None) -> int:
     try:
         from .factsheet import _isin_for
         isin = _isin_for(conn, symbol)
-        cost = _council_stage(conn, run_id, [{"isin": isin, "symbol": symbol, "name": symbol}], st)
+        # the company's name from the start, so the check page never reads "Checking Aplapollo"
+        row = conn.execute("SELECT COALESCE((SELECT name FROM universe WHERE isin=?), "
+                           "(SELECT name FROM daily WHERE isin=? ORDER BY date DESC LIMIT 1))", (isin, isin)).fetchone()
+        cost = _council_stage(conn, run_id, [{"isin": isin, "symbol": symbol, "name": (row and row[0]) or symbol}], st)
         failed = conn.execute("SELECT error FROM picks WHERE run_id=? AND status='error'", (run_id,)).fetchone()
         if failed:
             raise RuntimeError(failed["error"])

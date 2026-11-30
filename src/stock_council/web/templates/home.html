@@ -2,7 +2,7 @@
 {% block main %}
 {% for r in running %}
 <a class="live panel" href="{{ B }}/run/{{ r.id }}">
-  <span class="livedot"></span>
+  {{ icon('spin', 16, 'spin') }}
   <span><b>{{ 'Screen running' if r.kind != 'on_demand' else 'Checking a stock' }}</b>
   <span class="muted">· {{ {'download':'downloading files','scan':'scanning volumes','filter':'checking fundamentals','council':'council is voting'}.get(r.stage, 'working') }}</span></span>
   <span class="go">Watch {{ icon('chev', 16) }}</span>

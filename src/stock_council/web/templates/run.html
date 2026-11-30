@@ -5,7 +5,7 @@
 <a class="back" href="{{ B }}/">{{ icon('back', 16) }}Today</a>
 <div class="pagehead">
   <div>
-    <h1>{{ 'How the list was found' if run.kind in ('daily', 'manual') else ('Asking the council' if run.status == 'running' else 'The council' ~ "'s calls") }}</h1>
+    <h1>{% if run.kind == 'on_demand' %}Checking {{ ((picks[0].name or picks[0].symbol) if picks else 'a stock')|nice }}{% else %}{{ 'How the list was found' if run.kind in ('daily', 'manual') else ('Asking the council' if run.status == 'running' else 'The council' ~ "'s calls") }}{% endif %}</h1>
     <p>{{ run.day|day }}{% if run.status == 'running' %} · <span class="livetag"><span class="livedot"></span>live</span>{% elif run.finished %} · finished {{ run.finished|clock }}{% endif %} {{ cost(run.cost_usd, '· AI cost ') }}</p>
   </div>
 </div>

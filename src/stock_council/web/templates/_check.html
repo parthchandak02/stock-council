@@ -1,0 +1,29 @@
+{# One-stock check in progress (29 Nov 2026, Parth: the old page said "Done" while still searching).
+   Four steps in order, each says what it does; the result page opens by itself when the vote is in. #}
+{% from "_ui.html" import icon, dots %}
+{% set p = picks[0] if picks else {} %}
+{% set st = p.status or 'queued' %}
+{% set ops = p.opinions or [] %}
+{% set answered = ops|rejectattr('pending')|list|length %}
+{% set total = ops|length or 9 %}
+{% set order = ['queued', 'facts', 'news', 'council', 'done'] %}
+{% set at = order.index(st) if st in order else 4 %}
+{% set steps = [
+  ('Collect the facts', 'Price, volume, financials, owners and filings', 1),
+  ('Search the news, then the case against', 'Six months of news; then one AI argues why not to buy', 2),
+  ('The council votes', (answered ~ ' of ' ~ total ~ ' AIs have answered') if at >= 3 else total ~ ' AIs read the same facts and vote', 3),
+  ('Result', 'Opens here by itself', 4)] %}
+{% if run.status == 'failed' or st == 'error' %}<div class="note bad">{{ icon('alert', 16) }}<span>The check stopped: {{ (p.error or run.error or 'unknown error')[:200] }}</span></div>{% endif %}
+<section class="panel checksteps">
+  <ol>
+  {% for title, sub, i in steps %}
+    {% set s = 'done' if at > i or run.status == 'done' else ('now' if (at == i or (i == 1 and at == 0)) and run.status == 'running' else 'todo') %}
+    <li class="st-{{ s }}">
+      <span class="dot">{% if s == 'done' %}{{ icon('check', 14) }}{% elif s == 'now' %}{{ icon('spin', 14, 'spin') }}{% else %}{{ loop.index }}{% endif %}</span>
+      <span class="txt"><b>{{ title }}</b><span>{{ sub }}</span>
+        {% if i == 3 and at >= 3 %}<span class="votes-now">{{ dots(ops) }}</span>{% endif %}</span>
+    </li>
+  {% endfor %}
+  </ol>
+  {% if p.isin and at >= 2 %}<a class="checkpeek" href="{{ B }}/stock/{{ run.id }}/{{ p.isin }}">See the facts while you wait {{ icon('chev', 16) }}</a>{% endif %}
+</section>

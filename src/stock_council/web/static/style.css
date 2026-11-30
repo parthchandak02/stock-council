@@ -929,3 +929,32 @@ h1{font-family:var(--brand);font-weight:400;letter-spacing:0;font-size:30px;line
 .tblwrap{position:relative}
 .tblwrap.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
 .results td:nth-child(2),.results th:nth-child(2){z-index:2}
+
+/* price chart toolbar (29 Nov 2026): range + line/candles on one row, the legend doubles as the line switches */
+.pc-ctrl{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.pc-row2{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.pc-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pc-legend{display:flex;flex-wrap:wrap;gap:4px 6px;font-size:13px;color:var(--mute)}
+.lgd{all:unset;display:inline-flex;align-items:center;gap:7px;padding:4px 9px;border-radius:99px;cursor:pointer;color:var(--mute);border:1px solid transparent}
+.lgd.fixed{cursor:default;padding-inline:4px}
+button.lgd:hover{border-color:var(--line2)}
+button.lgd[aria-pressed="true"]{color:var(--ink);background:var(--raise)}
+button.lgd[aria-pressed="false"]{opacity:.6} button.lgd[aria-pressed="false"] .ln{opacity:.35}
+button.lgd:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+@media (max-width:719px){.pc-ctrl{align-items:stretch} button.lgd{min-height:44px;padding-block:0}}
+
+/* one-stock check: four steps that fill in */
+.checksteps ol{list-style:none;margin:0;padding:6px 16px}
+.checksteps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding:12px 0;position:relative}
+.checksteps li+li{border-top:1px solid var(--line)}
+.checksteps .dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:600 13px var(--mono);border:1px solid var(--line2);color:var(--faint)}
+.checksteps li.st-done .dot{background:color-mix(in srgb,var(--buy) 16%,transparent);border-color:transparent;color:var(--buy)}
+.checksteps li.st-now .dot{border-color:var(--focus);color:var(--focus)}
+.checksteps .txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.checksteps .txt b{font-weight:600} .checksteps li.st-todo .txt b{color:var(--mute)}
+.checksteps .txt>span{color:var(--mute);font-size:13.5px}
+.checksteps .votes-now{margin-top:6px}
+.checkpeek{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 16px;border-top:1px solid var(--line);font-weight:500}
+.checkpeek:hover{background:var(--raise)}
+.pc-row2 .pc-legend{display:contents}
+.pc-keys{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--mute)} .pc-keys span{display:inline-flex;align-items:center;gap:6px}

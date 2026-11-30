@@ -29,13 +29,13 @@
 
     // ---------- controls ----------
     const ctrl = box.querySelector('.pc-ctrl');
+    // Time range on top; then line/candles followed by the legend: each line's key is also its on/off
+    // switch, so there is one place per line (29 Nov 2026, Parth: buttons better placed).
     ctrl.innerHTML = `
       <div class="seg pc-range" role="tablist" aria-label="Time range">${RANGES.map(([k]) => `<button type="button" role="tab" data-r="${k}">${k}</button>`).join('')}</div>
-      <div class="pc-opts">
-        <div class="seg sm" aria-label="Chart type"><button type="button" data-t="line">Line</button><button type="button" data-t="candle">Candles</button></div>
-        <button type="button" class="tgl" data-k="ma50" aria-pressed="false"><i class="ln s50"></i>50-day avg</button>
-        <button type="button" class="tgl" data-k="ma200" aria-pressed="false"><i class="ln s200"></i>200-day avg</button>
-        <button type="button" class="tgl" data-k="cmp" aria-pressed="false"><i class="ln sidx"></i>vs ${box.dataset.index || 'index'}</button>
+      <div class="pc-row2">
+        <div class="seg sm pc-type" aria-label="Chart type"><button type="button" data-t="line">Line</button><button type="button" data-t="candle">Candles</button></div>
+        <div class="pc-legend" aria-label="Lines on the chart"></div>
       </div>`;
     function paintCtrl() {
       ctrl.querySelectorAll('[data-r]').forEach(b => { const on = b.dataset.r === state.range; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
@@ -148,16 +148,19 @@
       // markers: the council's call day, and the last few volume spikes
       const marks = [];
       view.filter(b => (b.x || 0) >= thr).slice(-12).map(b => b.t).forEach(t => marks.push({ time: t, position: 'belowBar', color: C.spike, shape: 'circle', size: 0.6 }));
-      if (data.call && byTime.has(data.call) && data.call >= from) marks.push({ time: data.call, position: 'aboveBar', color: css('--ink'), shape: 'arrowDown', text: 'Call' });
+      if (data.call && byTime.has(data.call) && data.call >= from) marks.push({ time: data.call, position: 'aboveBar', color: css('--ink'), shape: 'arrowDown' });   // no text: it was cut off at the right edge; the legend says what it is
       main.setMarkers(marks.sort((a, b) => a.time < b.time ? -1 : 1));
       chart.timeScale().fitContent(); chart2.timeScale().fitContent();
       readout(null);
+      const key = (k, sw, label) => `<button type="button" class="lgd" data-k="${k}" aria-pressed="${!!state[k]}">${sw}${label}</button>`;
       box.querySelector('.pc-legend').innerHTML = [
-        `<span><i class="ln" style="background:${C.price}"></i>${cmp ? 'This stock' : 'Price'}</span>`,
-        state.ma50 ? `<span><i class="ln" style="background:${C.ma50}"></i>50-day avg</span>` : '',
-        state.ma200 ? `<span><i class="ln dash" style="border-color:${C.ma200}"></i>200-day avg</span>` : '',
-        cmp ? `<span><i class="ln dot" style="border-color:${C.idx}"></i>${data.index.name}</span>` : '',
-        `<span><i class="sw" style="background:${C.spike}"></i>volume over ${thr}× usual</span>`,
+        `<span class="lgd fixed"><i class="ln" style="background:${C.price}"></i>${cmp ? 'This stock' : 'Price'}</span>`,
+        key('ma50', `<i class="ln" style="background:${C.ma50}"></i>`, '50-day avg'),
+        key('ma200', `<i class="ln dash" style="border-color:${C.ma200}"></i>`, '200-day avg'),
+        key('cmp', `<i class="ln dot" style="border-color:${C.idx}"></i>`, (data.index && data.index.name) || box.dataset.index || 'Index'),
+].join('');
+      const keys = box.querySelector('.pc-keys');   // what the marks mean: in the caption, not among the switches
+      if (keys) keys.innerHTML = [`<span><i class="sw" style="background:${C.spike}"></i>volume over ${thr}× usual</span>`,
         data.call && data.call >= from ? '<span>▼ day of the call</span>' : ''].join('');
     }
 

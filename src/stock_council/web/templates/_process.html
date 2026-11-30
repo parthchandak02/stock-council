@@ -1,4 +1,5 @@
 {% from "_ui.html" import icon, verdict, dots, agree, tone_of, cost %}
+{% if run.kind == 'on_demand' %}{% include "_check.html" %}{% else %}
 {% set stages = ['download', 'scan', 'filter', 'council', 'done'] %}
 {% set at = stages.index(run.stage) if run.stage in stages else 4 %}
 {% set fn = run.funnel or {} %}
@@ -88,3 +89,4 @@
   </div>
   {% endif %}
 </div>
+{% endif %}

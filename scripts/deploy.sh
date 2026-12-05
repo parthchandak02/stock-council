@@ -6,17 +6,27 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TMP=$(mktemp -d /tmp/sc-deploy.XXXX)
-stop() { for p in 8398 8399; do pid=$(ss -ltnp | grep ":$p " | grep -o 'pid=[0-9]*' | cut -d= -f2 | head -1); [ -n "$pid" ] && kill "$pid"; done; rm -rf "$TMP"; }
+# Test sites run on free ports picked now, and only the servers started here are stopped (4 Dec 2026: another
+# project's dev server held 8399, the checks hit it, and the old cleanup stopped whatever held the ports).
+free_port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'; }
+PIN=$(free_port); PUS=$(free_port)
+PIDS=()
+stop() { for pid in "${PIDS[@]:-}"; do [ -n "$pid" ] && kill -- -"$pid" 2>/dev/null || true; done; rm -rf "$TMP"; }
 trap stop EXIT INT TERM HUP
 find /tmp -maxdepth 1 -name "sc-deploy.*" -mmin +60 -exec rm -rf {} + 2>/dev/null || true   # copies left by a killed run
 echo "copying data..."
 sqlite3 /srv/stock-council/data/stock-council.db ".backup $TMP/stock-council.db"
 sqlite3 /srv/stock-council/data/us.db ".backup $TMP/us.db"
 cp /srv/stock-council/data/*.pkl "$TMP/" 2>/dev/null || true
-SC_DATA_DIR=$TMP SC_US_UPSTREAM=http://127.0.0.1:8399 nohup uv run uvicorn stock_council.web.app:app --port 8398 >"$TMP/in.log" 2>&1 &
-SC_DATA_DIR=$TMP SC_MARKET=us nohup uv run uvicorn stock_council.web.app:app --port 8399 >"$TMP/us.log" 2>&1 &
-sleep 8; curl -s -o /dev/null --max-time 120 http://127.0.0.1:8398/screener; curl -s -o /dev/null --max-time 120 http://127.0.0.1:8399/screener
-node ~/.claude/skills/design-principles/scripts/ux-check.mjs --config ux-check.json
+SC_DATA_DIR=$TMP SC_US_UPSTREAM=http://127.0.0.1:$PUS setsid nohup uv run uvicorn stock_council.web.app:app --port "$PIN" >"$TMP/in.log" 2>&1 &
+PIDS+=($!)
+SC_DATA_DIR=$TMP SC_MARKET=us setsid nohup uv run uvicorn stock_council.web.app:app --port "$PUS" >"$TMP/us.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 1 60); do
+  curl -s -o /dev/null http://127.0.0.1:$PIN/ && curl -s -o /dev/null http://127.0.0.1:$PUS/ && break; sleep 1
+done
+curl -s -o /dev/null --max-time 120 http://127.0.0.1:$PIN/screener; curl -s -o /dev/null --max-time 120 http://127.0.0.1:$PUS/screener
+node ~/.claude/skills/design-principles/scripts/ux-check.mjs --config ux-check.json --base http://127.0.0.1:$PIN
 # the page sweep runs after the screenshots: it leaves the Screener on other screens, which would show up as
 # changes against the live pictures
 SC_DATA_DIR=$TMP uv run python scripts/page_sweep.py

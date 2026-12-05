@@ -6,6 +6,7 @@
 
 {% set k = {"BUY": "buy", "SELL": "sell", "HOLD": "hold", "NO CONSENSUS": "split"}.get(v.call, "split") %}
 {% set word = {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold", "NO CONSENSUS": "Split"}.get(v.call, "–") %}
+{% if p.carried_from %}<div class="note">{{ icon('history', 16) }}<span>The council judged this on <b>{{ p.carried_day|day }}</b>. Nothing big has changed since (price within 5%{{ ', no results or major filings' if not IS_US }}), so it wasn't asked again. <a href="{{ B }}/stock/{{ p.carried_from }}/{{ p.isin }}" style="text-decoration:underline">See that day</a></span></div>{% endif %}
 <section class="panel">
   <div class="hdr">
     <div>

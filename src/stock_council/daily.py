@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import concurrent.futures as cf
 import json
+import re
 import logging
 import threading
 from datetime import datetime, timezone
@@ -42,6 +43,7 @@ MIGRATIONS = [
     "ALTER TABLE runs ADD COLUMN funnel TEXT",     # {companies, spikes, checked, passed[], rejected[]}
     "ALTER TABLE picks ADD COLUMN status TEXT",    # queued | facts | news | council | done | error
     "ALTER TABLE picks ADD COLUMN seq INTEGER",
+    "ALTER TABLE picks ADD COLUMN carried_from INTEGER",   # run whose verdict this pick repeats (no new AI calls)
 ]
 STAGES = ["download", "scan", "filter", "council", "done"]
 PARALLEL_STOCKS = 4
@@ -98,6 +100,62 @@ def _pick_set(conn, run_id: int, isin: str, **kw) -> None:
     with _lock:
         conn.execute(f"UPDATE picks SET {cols} WHERE run_id=? AND isin=?", (*vals, run_id, isin))
         conn.commit()
+
+
+# ---------- carry-over (Dec 2026) ----------
+# The volume test averages 5 days, so one big day keeps a stock on the list all week and the council used to
+# be asked again every evening (APL Apollo 9 times in 10 evenings; ~60% of the AI spend on repeats). A stock
+# judged in the last CARRY_DAYS trading days keeps that verdict unless something important changed.
+CARRY_DAYS = 5
+CARRY_MOVE_PCT = 5.0
+MATERIAL = re.compile(r"result|outcome of board|acquisi|amalgamat|merger|order|contract|award|credit rating|resign|"
+                      r"fund rais|preferential|qualified institutions|buy ?back|bonus|split|dividend|pledge|default|"
+                      r"insolven|scheme of arrangement|fraud|search|raid|penalty", re.I)
+
+
+def _carry_split(conn, run_id: int, rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Split today's list into (to judge, to carry). Carried ones are saved now, with the earlier verdict."""
+    dates = trading_dates(conn, CARRY_DAYS + 1)
+    if not dates:
+        return rows, []
+    since = dates[-1]
+    fresh, carried = [], []
+    for r in rows:
+        prev = conn.execute(
+            "SELECT p.run_id, p.carried_from FROM picks p JOIN runs r ON r.id=p.run_id WHERE p.isin=? AND r.kind='daily' "
+            "AND r.id!=? AND p.status='done' AND p.verdict IS NOT NULL AND r.day>=? ORDER BY r.id DESC LIMIT 1",
+            (r["isin"], run_id, since)).fetchone()
+        origin = (prev["carried_from"] or prev["run_id"]) if prev else None
+        o = conn.execute("SELECT p.*, r.day AS oday FROM picks p JOIN runs r ON r.id=p.run_id WHERE p.run_id=? AND p.isin=?",
+                         (origin, r["isin"])).fetchone() if origin else None
+        why = None
+        if not o:
+            why = "new"
+        elif o["oday"] < since:
+            why = "judged over a week ago"
+        elif r.get("price") and o["price"] and abs(r["price"] / o["price"] - 1) * 100 > CARRY_MOVE_PCT:
+            why = f"price moved {(r['price'] / o['price'] - 1) * 100:+.0f}% since"
+        elif not IS_US:
+            news = [a["subject"] for a in conn.execute(
+                "SELECT subject FROM announcements WHERE symbol=? AND at > ?", (r.get("symbol") or "", o["oday"]))]
+            hit = next((x for x in news if MATERIAL.search(x or "")), None)
+            if hit:
+                why = f"new filing: {hit[:60]}"
+        if why:
+            fresh.append({**r, "why_new": why})
+            continue
+        carried.append({**r, "origin": origin, "oday": o["oday"]})
+        sheet = json.loads(o["sheet"]) if o["sheet"] else {}
+        if r.get("price"):   # today's price and move; the facts and verdict stay those of the day it was judged
+            sheet.update(close=r["price"], change_pct=None if r.get("change") is None else round(r["change"], 2))
+        with _lock:
+            conn.execute(
+                "INSERT OR REPLACE INTO picks(run_id, isin, symbol, name, price, sheet, sheet_md, news, opinions, verdict, "
+                "status, seq, carried_from) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (run_id, r["isin"], o["symbol"], o["name"], r.get("price") or o["price"], json.dumps(sheet), o["sheet_md"],
+                 o["news"], o["opinions"], o["verdict"], "done", 100 + len(carried), origin))
+            conn.commit()
+    return fresh, carried
 
 
 def _funnel(res: ScreenResult) -> dict:
@@ -192,7 +250,13 @@ def run_screen_job(kind: str = "daily", max_stocks: int = 20, require_today: boo
               "matches": len(res["hits"]), "steps": res["steps"],
               "passed": [{k: (None if h.get(k) != h.get(k) else h.get(k)) for k in keep} for h in res["hits"][:50]]}
         _run_set(conn, run_id, stage="council", spikes=len(res["hits"]), funnel=fn)
-        rows = [{"isin": h["isin"], "symbol": h["symbol"], "name": h.get("name")} for h in res["hits"][:max_stocks]]
+        rows = [{"isin": h["isin"], "symbol": h["symbol"], "name": h.get("name"),
+                 "price": None if h.get("price") != h.get("price") else h.get("price"),
+                 "change": None if h.get("change_1d") != h.get("change_1d") else h.get("change_1d")} for h in res["hits"][:max_stocks]]
+        if kind == "daily":
+            rows, kept = _carry_split(conn, run_id, rows)
+            fn.update(new=len(rows), carried=len(kept))
+            _run_set(conn, run_id, funnel=fn)
         cost = _council_stage(conn, run_id, rows, st)
         _run_set(conn, run_id, status="done", stage="done", finished=_now(), cost_usd=cost)
     except NothingToDo:

@@ -21,7 +21,7 @@ def build_message(run: dict, picks: list[dict], site: str = "") -> str:
     from .web.view import nice_name
     day = date.fromisoformat(run["day"]).strftime("%a %-d %b")
     fn = run.get("funnel") or {}
-    lines = [f"*Sabha* · {day}",
+    lines = [f"*Sabha* · {day}" + (f" · {fn['new']} new, {fn['carried']} still on the list" if fn.get("carried") else ""),
              (f"{len(picks)} stock{'s' if len(picks) != 1 else ''} from \"{fn['screen']}\" ({fn.get('matches', '?')} of {fn.get('companies') or 0:,} companies match)" if fn.get('screen') else f"{len(picks)} stock{'s' if len(picks) != 1 else ''} passed ({run.get('spikes') or fn.get('spikes') or '?'} volume spikes)"), ""]
     for p in picks:
         v = p.get("verdict") or {}
@@ -32,7 +32,10 @@ def build_message(run: dict, picks: list[dict], site: str = "") -> str:
             lines.append(f"⚠️ {name} {price} · analysis failed")
         else:
             word = call_label(v).upper() if call in WORD else call
-            lines.append(f"{EMOJI.get(call, '⚪')} {name} {price} · {word} {v.get('agree', 0)}/{v.get('voters', 0)} · {v.get('avg_score', '-')}")
+            since = ""
+            if p.get("carried_day"):
+                since = " · since " + date.fromisoformat(p["carried_day"]).strftime("%a")
+            lines.append(f"{EMOJI.get(call, '⚪')} {name} {price} · {word} {v.get('agree', 0)}/{v.get('voters', 0)} · {v.get('avg_score', '-')}{since}")
     if not picks:
         lines.append("No stock passed every filter today.")
     if site:

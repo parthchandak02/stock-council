@@ -958,3 +958,6 @@ button.lgd:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .checkpeek:hover{background:var(--raise)}
 .pc-row2 .pc-legend{display:contents}
 .pc-keys{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--mute)} .pc-keys span{display:inline-flex;align-items:center;gap:6px}
+
+.prow .n .since{font-style:normal;font-size:12px;font-weight:500;color:var(--mute);border:1px solid var(--line2);border-radius:99px;padding:0 7px;margin-left:6px;white-space:nowrap;vertical-align:1px}
+.tn-new{color:var(--mute);font-size:13.5px;margin:-4px 0 8px}

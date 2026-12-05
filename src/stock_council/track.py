@@ -32,10 +32,22 @@ def split_factor_since(conn, isin: str, day: str) -> float:
 def calls(conn) -> pd.DataFrame:
     rows = conn.execute(
         "SELECT r.id run_id, r.day, r.kind, p.isin, p.symbol, p.name, p.price, p.verdict, p.opinions "
-        "FROM picks p JOIN runs r ON r.id=p.run_id WHERE p.verdict IS NOT NULL AND p.price IS NOT NULL").fetchall()
+        "FROM picks p JOIN runs r ON r.id=p.run_id WHERE p.verdict IS NOT NULL AND p.price IS NOT NULL "
+        "AND p.carried_from IS NULL ORDER BY r.day, r.id").fetchall()
     if not rows:
         return pd.DataFrame()
-    df = pd.DataFrame([dict(r) for r in rows])
+    # One call per stock per week: before carry-over (Dec 2026) the same stock was re-judged every evening it
+    # stayed on the list; count only its first evening call in any 7 days, so a streak doesn't count many times.
+    keep, last = [], {}
+    for r in rows:
+        r = dict(r)
+        if r["kind"] == "daily":
+            prev = last.get(r["isin"])
+            if prev and (pd.Timestamp(r["day"]) - pd.Timestamp(prev)).days < 7:
+                continue
+            last[r["isin"]] = r["day"]
+        keep.append(r)
+    df = pd.DataFrame(keep)
     last = latest_closes(conn, df["isin"].tolist())
     df["now_day"] = df["isin"].map(lambda i: last.get(i, (None, None))[0])
     df["now"] = df["isin"].map(lambda i: last.get(i, (None, None))[1])

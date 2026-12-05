@@ -358,6 +358,12 @@ def _load(row) -> dict:
     for k in ("sheet", "news", "opinions", "verdict"):
         p[k] = json.loads(p[k]) if p.get(k) else None
     p["status"] = p.get("status") or ("error" if p.get("error") else "done")
+    if p.get("carried_from"):   # repeats an earlier verdict: say when it was judged
+        try:
+            d = db().execute("SELECT day FROM runs WHERE id=?", (p["carried_from"],)).fetchone()
+            p["carried_day"] = d["day"] if d else None
+        except Exception:
+            p["carried_day"] = None
     return p
 
 

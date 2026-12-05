@@ -132,7 +132,7 @@
 })();
 
 // Search as you type: matching companies (ticker and name) in this market, then any in the other market.
-// Picking one checks it straight away; Enter with nothing picked lets the server work out what was meant.
+// Picking one opens its page (the AI only runs from that page's Ask the council button); Enter with nothing picked lets the server work out what was meant.
 (function () {
   const input = document.getElementById('srch-q'), list = document.getElementById('sug');
   if (!input || !list) return;

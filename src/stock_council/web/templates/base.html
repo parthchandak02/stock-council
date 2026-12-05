@@ -28,8 +28,8 @@
     <a href="{{ B }}/settings" class="tset {{ 'on' if nav in ('settings', 'history') }}">{{ icon('settings', 20) }}<span>Settings</span></a>
   </nav>
   <form class="srch" id="srch" method="post" action="{{ B }}/check" autocomplete="off" hidden>
-    {{ icon('search', 16) }}<input name="symbol" id="srch-q" placeholder="{{ 'Ticker or name, e.g. NVDA or Apple' if IS_US else 'Symbol or name, e.g. TCS or Infosys' }}" required aria-label="Stock to check" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug">
-    <button>Check</button>
+    {{ icon('search', 16) }}<input name="symbol" id="srch-q" placeholder="{{ 'Ticker or name, e.g. NVDA or Apple' if IS_US else 'Symbol or name, e.g. TCS or Infosys' }}" required aria-label="Find a stock" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug">
+    <button>Go</button>
     <ul class="sug" id="sug" role="listbox" hidden></ul>
   </form>
   <details class="mktdd" id="mktdd">
@@ -39,7 +39,7 @@
       <a role="menuitem" href="{{ market_href(request, 'us') }}" class="{{ 'on' if IS_US }}">{{ flag('us') }}US{% if IS_US %}{{ icon('check', 14) }}{% endif %}</a>
     </div>
   </details>
-  <button type="button" class="srch-btn" id="srch-btn" aria-label="Check any stock" aria-expanded="false" aria-controls="srch">{{ icon('search', 18) }}</button>
+  <button type="button" class="srch-btn" id="srch-btn" aria-label="Find a stock" aria-expanded="false" aria-controls="srch">{{ icon('search', 18) }}</button>
 </header>
 <main>{% block main %}{% endblock %}</main>
 <footer class="foot">{{ flag('us' if IS_US else 'in') }} {{ M.name }} · facts from {{ "SEC filings and market data" if IS_US else "NSE and BSE filings" }} · opinions from AI models · not investment advice</footer>

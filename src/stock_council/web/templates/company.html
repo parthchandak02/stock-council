@@ -7,7 +7,7 @@
   <div class="val {{ 'word' if v is none }}">{{ '–' if v is none else v }}{% if unit and v is not none %}<small>{{ unit }}</small>{% endif %}</div>
   {% if g %}{{ g }}{% endif %}</div>
 {%- endmacro %}
-<a class="back" href="{{ B }}/screener">{{ icon('back', 16) }}Screener</a>
+{% if nav == 'screener' %}<a class="back" href="{{ B }}/screener">{{ icon('back', 16) }}Screener</a>{% else %}<a class="back" href="{{ B }}/">{{ icon('back', 16) }}Today</a>{% endif %}
 
 <section class="panel">
   <div class="hdr">
@@ -16,7 +16,7 @@
       <div class="meta"><span>{{ M.id_label }}: {{ sym }}</span>{% if c.bse_code and not IS_US %}<span>BSE {{ c.bse_code }}</span>{% endif %}{% if m.sector %}<span>{{ m.sector }}</span>{% endif %}{% if m.mcap %}<span>{{ m.mcap|mcap }}</span>{% endif %}<span>{{ day|day }}</span></div>
       <div class="price"><b>{{ c.close|inr }}</b>{{ change(m.change_1d) }}</div>
     </div>
-    <form method="post" action="{{ B }}/check" class="askform">
+    <form method="post" action="{{ B }}/ask" class="askform">
       <input type="hidden" name="symbol" value="{{ sym }}">
       <button class="btn">{{ icon('council', 16) }}Ask the council</button>
       <span class="faint small">{{ (calls|length ~ ' earlier call' ~ ('s' if calls|length != 1 else '')) if calls else 'no earlier calls' }}{% if show_costs() %} · about {{ (avg_stock or 0.08)|usd }}{% endif %}</span>

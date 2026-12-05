@@ -536,19 +536,30 @@ async def save_order(request: Request):
 
 @app.post("/check")
 def check(request: Request, symbol: str = Form(...)):
-    """Check one company from whatever was typed: ticker, BSE code or name. Unclear text, or a name that
-    also matches a company in the other market, gets a short "which one?" page instead of a failed run."""
+    """Search: open the company's page from whatever was typed (ticker, BSE code or name). It never starts
+    the AI; that is the page's "Ask the council" button (4 Dec 2026, Parth). Unclear text, or a name that
+    also matches a company in the other market, gets a short "which one?" page."""
     from ..lookup import find, find_other, resolve
     conn = db()
     q = symbol.strip()
     hit = resolve(conn, q)
     other, elsewhere = find_other(q)
     if hit and (hit["score"] == 100 or not elsewhere):
-        run_id = start_run("on_demand")
-        _bg(run_id, run_one, hit["symbol"], run_id)
-        return RedirectResponse(B + f"/run/{run_id}", status_code=303)
+        return RedirectResponse(B + f"/company/{hit['isin']}", status_code=303)
     return tpl.TemplateResponse(request, "pick.html", {"q": q, "hits": find(conn, q, 8), "other": other,
                                                        "elsewhere": elsewhere, "nav": ""})
+
+
+@app.post("/ask")
+def ask(symbol: str = Form(...)):
+    """The company page's "Ask the council" button: one AI check of this stock."""
+    from ..lookup import resolve
+    hit = resolve(db(), symbol.strip())
+    if not hit:
+        return RedirectResponse(B + "/", status_code=303)
+    run_id = start_run("on_demand")
+    _bg(run_id, run_one, hit["symbol"], run_id)
+    return RedirectResponse(B + f"/run/{run_id}", status_code=303)
 
 
 @app.get("/suggest")
@@ -1075,7 +1086,9 @@ def company(request: Request, isin: str):
     lim = {k: v for k, o, v in ev["rules"] if k in ("pe", "roe", "de") and not isinstance(v, str)}
     return tpl.TemplateResponse(request, "company.html", {"lim": lim, "evening": ev,
         "c": c["ident"], "m": c["m"], "day": c["day"], "calls": calls, "peers": peers(conn, isin),
-        "filters": st["filters"], "nav": "screener", "avg_stock": _avg_stock()})
+        "filters": st["filters"], "avg_stock": _avg_stock(),
+        # back to wherever it was opened from: the Screener, or (from search) Today
+        "nav": "screener" if "/screener" in (request.headers.get("referer") or "") else ""})
 
 
 @app.get("/company/{isin}/results", response_class=HTMLResponse)

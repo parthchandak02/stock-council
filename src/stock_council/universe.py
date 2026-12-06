@@ -235,23 +235,23 @@ PRESETS = [
     # Dad's two Gemini prompts (6 Dec 2026): big buyers stepping in at a bottom, and retail selling to funds.
     # Rules are "above"/"below", so "at least 20% off the high" is from_high below -20, "crossed in the last 3
     # sessions" is ema_cross_days below 3 (0, 1 or 2), and "RVOL today or 3-day" uses the larger of the two.
-    {"id": "bottom-strict", "name": "Bottom buying (strict)", "desc": "Volume, money flow and a fresh 5/20 cross off a low",
+    {"id": "bottom-strict", "name": "Bottom buying (strict)", "desc": "Every rule, tight: 2.5× volume",
      "cols": ["from_high", "rvol", "delivery", "cmf", "rsi", "ema_cross_days"],
      "rules": (BOTTOM := [["price", ">", 50], ["mcap", ">", 1000], ["from_high", "<", -20], ["ema_cross_days", "<", 3],
                          ["rvol_max", ">", 2.5], ["candle", ">", 0], ["close_pos", ">", 75], ["cmf", ">", 0.05],
                          ["obv_vs_avg", ">", 0], ["rsi", ">", 45], ["rsi", "<", 65], ["delivery_vs_5d", ">", 0],
                          ["pledge", "<", 20]])},
-    {"id": "bottom", "name": "Bottom buying", "desc": "The strict screen, loosened: 1.5× volume, cross in 5 days",
+    {"id": "bottom", "name": "Bottom buying", "desc": "Volume and buying at a low",
      "cols": ["from_high", "rvol", "delivery", "cmf", "rsi", "ema_cross_days"],
      "rules": (BOTTOM_RELAXED := [r for r in [["ema_cross_days", "<", 5] if r[0] == "ema_cross_days" else
                                              ["rvol_max", ">", 1.5] if r[0] == "rvol_max" else r for r in BOTTOM]
                                  if r[0] != "close_pos"])},
-    {"id": "smart-money", "name": "Smart money", "desc": "Growing firms where the public sells to funds or promoters",
+    {"id": "smart-money", "name": "Smart money", "desc": "Public sells, funds buy",
      "cols": ["from_high", "sales_yoy", "profit_yoy", "public_ni_chg_q", "fii_chg_q", "dii_chg_q", "promoter_chg_q"],
      "rules": (SMART := [["mcap", ">", 1000], ["sales_yoy", ">", 10], ["sales_cagr_3y", ">", 10], ["profit_yoy", ">", 10],
                         ["profit_cagr_3y", ">", 10], ["ocf", ">", 0], ["public_ni_chg_q", "<", 0], ["smart_chg_q", ">", 0],
                         ["from_high", "<", -20], ["vs_50dma", ">", -10]])},
-    {"id": "smart-money-trigger", "name": "Smart money + bottom buying", "desc": "Both screens at once",
+    {"id": "smart-money-trigger", "name": "Smart money + bottom buying", "desc": "Smart money + bottom buying",
      "cols": ["from_high", "rvol", "cmf", "rsi", "ema_cross_days", "sales_yoy", "profit_yoy", "public_ni_chg_q", "smart_chg_q"],
      "rules": SMART + [r for r in BOTTOM_RELAXED if r not in SMART]},
 ]

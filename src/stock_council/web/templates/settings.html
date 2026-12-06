@@ -147,5 +147,38 @@
 
 <noscript><div class="savebar"><button class="btn">Save</button></div></noscript>
 </form>
+{% if IS_US %}
+{# Robinhood: outside the autosave form; each control saves on its own through /rh/settings #}
+{% call fold('Robinhood', 'bank', 'Checking…', 'robinhood', 'rhset') %}
+  <div class="set">
+    <div class="rh-out" hidden>
+      <div class="pb" style="display:grid;gap:10px;padding:0">
+        <p class="faint small" style="margin:0">Your password goes to Robinhood only and is not kept. Robinhood then asks you to tap Approve in its app.</p>
+        <label class="field">Robinhood email<input type="email" class="rh-user" autocomplete="username"></label>
+        <label class="field">Password<input type="password" class="rh-pass" autocomplete="current-password"></label>
+        <label class="field rh-code-f" hidden>Code from Robinhood<input type="text" class="rh-code" inputmode="numeric" autocomplete="one-time-code"></label>
+        <button type="button" class="btn go rh-login-btn">{{ icon('bank', 16) }}Log in to Robinhood</button>
+      </div>
+    </div>
+    <div class="rh-in" hidden><span class="t"><b>Logged in to Robinhood</b><span>Renewed by itself each day</span></span>
+      <button type="button" class="btn ghost sm rh-logout">Log out</button></div>
+    <label><span class="t"><b>Live orders</b><span>Off = dry run: orders are checked and logged, never sent</span></span>
+      <input type="checkbox" class="switch rh-live"></label>
+    <label><span class="t"><b>Order PIN</b><span>Needed to switch live on</span></span>
+      <input type="password" class="rh-pin-now" inputmode="numeric" autocomplete="off" aria-label="Order PIN to switch live on" style="max-width:9em"></label>
+    <label><span class="t"><b>Daily limit, $</b><span class="rh-used">Live orders from this site, per New York day</span></span>
+      <input type="number" class="rh-cap" min="0" step="50" inputmode="decimal" style="max-width:9em"></label>
+    <div class="rh-pinset">
+      <span class="t"><b>Set the order PIN</b><span class="rh-pinstate"></span></span>
+      <div class="rh-pinrow">
+        <label class="field rh-oldpin-f" hidden>Current PIN<input type="password" class="rh-oldpin" inputmode="numeric" autocomplete="off"></label>
+        <label class="field">New PIN, 4 to 12 digits<input type="password" class="rh-newpin" inputmode="numeric" autocomplete="new-password"></label>
+        <button type="button" class="btn ghost sm rh-setpin">{{ icon('shield', 14) }}Save PIN</button>
+      </div>
+    </div>
+    <p class="rh-msg small" aria-live="polite" style="margin:0"></p>
+  </div>
+{% endcall %}
+{% endif %}
 {% endblock %}
-{% block scripts %}<script src="/static/settings.js?v={{ BUILD }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/settings.js?v={{ BUILD }}"></script>{% if IS_US %}<script src="/static/rhorder.js?v={{ BUILD }}"></script>{% endif %}{% endblock %}

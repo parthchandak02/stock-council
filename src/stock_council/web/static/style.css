@@ -963,3 +963,31 @@ button.lgd:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 
 .prow .n .since{font-style:normal;font-size:12px;font-weight:500;color:var(--mute);border:1px solid var(--line2);border-radius:99px;padding:0 7px;margin-left:6px;white-space:nowrap;vertical-align:1px}
 .tn-new{color:var(--mute);font-size:13.5px;margin:-4px 0 8px}
+
+/* Robinhood (US): order panel on stock pages and its Settings panel (6 Dec 2026) */
+#rhorder [hidden],#robinhood [hidden]{display:none!important}
+.rh-row{display:flex;flex-wrap:wrap;gap:8px}
+.side span.n{color:var(--mute)} .side input:checked+span.n{background:color-mix(in srgb,var(--focus) 15%,transparent);color:var(--ink)}
+.rh-form{display:grid;gap:12px;justify-items:stretch}
+.rh-form>.rh-preview-btn{justify-self:start}
+.rh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.rh-grid input,.rh-grid select,.rh-confirm input{width:100%}
+.rh-check{display:grid;gap:8px}
+.rh-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px 12px;margin:8px 0 0}
+.rh-facts dt{font-size:12px;color:var(--mute)} .rh-facts dd{margin:0;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.note.warn{color:var(--hold);border-color:color-mix(in srgb,var(--hold) 35%,transparent);background:color-mix(in srgb,var(--hold) 8%,transparent)}
+.note:not(.bad):not(.good):not(.warn){color:var(--ink);border-color:var(--line2)}
+.rh-confirm{display:grid;gap:10px}
+.rh-msg{margin:0;min-height:1em} .rh-msg.bad{color:var(--sell)} .rh-msg.good{color:var(--buy)}
+.rh-o{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
+.rh-o>span:first-child{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.rh-detail{flex-basis:100%}
+.rh-acts{display:flex;gap:6px}
+.rh-log{display:grid;gap:6px}
+.set>.rh-out,.set>.rh-pinset{grid-template-columns:1fr}
+.rh-pinrow{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.rh-pinrow .field{flex:1 1 140px}
+.set .rh-cap{width:96px}
+@media (max-width:600px){.rh-acts .btn{min-height:44px}}
+.set>.rh-msg:empty{display:none}
+.rh-phrase{color:var(--ink);font-weight:600}

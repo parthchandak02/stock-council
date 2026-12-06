@@ -126,11 +126,27 @@ def main() -> None:
     bk.add_argument("--restore", metavar="FILE.sqlite.gz")
     e = sub.add_parser("email")
     e.add_argument("run_id", type=int)
+    rhp = sub.add_parser("robinhood", help="US: Robinhood login state; unlock after wrong PINs; switch live orders off")
+    rhp.add_argument("action", choices=["status", "unlock", "dry", "logout"])
     sv = sub.add_parser("serve")
     sv.add_argument("--port", type=int, default=int(os.environ.get("SC_PORT", 8306)))
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
+    if a.cmd == "robinhood":
+        from . import robinhood as rh
+        from .daily import db
+        conn = db()
+        if a.action == "unlock":
+            c = rh.get_conf(conn); c.update(locked=False, fails=0); rh.save_conf(conn, c)
+        elif a.action == "dry":
+            c = rh.get_conf(conn); c["live"] = False; rh.save_conf(conn, c)
+        elif a.action == "logout":
+            rh.logout()
+        c = rh.get_conf(conn)
+        print({"logged_in": rh.status().get("logged_in"), "live": c["live"], "cap": c["cap"], "pin_set": bool(c["pin"]),
+               "locked": c["locked"], "used_today": rh.spent_today(conn)})
+        return
     if a.cmd == "update":
         from .exchanges import update
         print(update(history_days=a.days))

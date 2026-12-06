@@ -174,6 +174,8 @@
     {% endcall %}
     {% endif %}
 
+    {% if p.status == 'done' and IS_US %}{% with sym=p.symbol, isin=p.isin %}{% include '_rh.html' %}{% endwith %}{% endif %}
+
     {% set ag = (p.news or {}).get('against') or {} %}
     {% if ag.text %}
     <details class="panel fold" id="against">
@@ -205,4 +207,4 @@
 </details>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/vendor/lightweight-charts-4.2.3.js"></script><script src="/static/pricechart.js?v={{ BUILD }}"></script><script src="/static/finbars.js?v={{ BUILD }}"></script><script src="/static/live.js?v={{ BUILD }}"></script><script src="/static/order.js?v={{ BUILD }}"></script><script src="/static/holdings.js?v={{ BUILD }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/vendor/lightweight-charts-4.2.3.js"></script><script src="/static/pricechart.js?v={{ BUILD }}"></script><script src="/static/finbars.js?v={{ BUILD }}"></script><script src="/static/live.js?v={{ BUILD }}"></script><script src="/static/order.js?v={{ BUILD }}"></script>{% if IS_US %}<script src="/static/rhorder.js?v={{ BUILD }}"></script>{% endif %}<script src="/static/holdings.js?v={{ BUILD }}"></script>{% endblock %}

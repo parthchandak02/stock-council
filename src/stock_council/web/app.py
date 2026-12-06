@@ -277,6 +277,12 @@ def _watchdog():
                 tick()
             except Exception as e:
                 log.warning("watchdog: %s", e)
+            if IS_US:
+                try:
+                    from ..robinhood import keepalive
+                    keepalive()       # renew the Robinhood login before it runs out
+                except Exception as e:
+                    log.warning("robinhood keepalive: %s", e)
             time.sleep(60)
     threading.Thread(target=loop, daemon=True).start()
 
@@ -303,7 +309,7 @@ if not IS_US:
         return Response(r.content, status_code=r.status_code, headers=out)
 
 
-_JSON_PATHS = ("/holdings/", "/version", "/screener/draft", "/orders", "/healthz")
+_JSON_PATHS = ("/holdings/", "/version", "/screener/draft", "/orders", "/healthz", "/rh/")
 
 
 def _friendly(request: Request, status: int, title: str, text: str):
@@ -532,6 +538,92 @@ async def save_order(request: Request):
     oid = log_order(d.get("run_id"), d.get("isin"), d.get("symbol"), d.get("name"), d["side"],
                     d.get("account"), lines, d.get("subject"))
     return {"ok": True, "id": oid}
+
+
+# ---------- Robinhood (US only): preview, then place; dry run until switched live in Settings ----------
+
+def _rh_json(fn):
+    """Run a Robinhood call and turn its problems into a short JSON error the page can show."""
+    from ..robinhood import NotLoggedIn, RHError
+    try:
+        return JSONResponse({"ok": True, **fn()})
+    except NotLoggedIn as e:
+        return JSONResponse({"ok": False, "login": True, "error": str(e)}, status_code=401)
+    except RHError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    except Exception as e:
+        log.warning("robinhood: %r", e)
+        return JSONResponse({"ok": False, "error": f"Robinhood didn't answer ({type(e).__name__}). Try again."}, status_code=502)
+
+
+async def _body(request: Request) -> dict:
+    try:
+        d = await request.json()
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+if IS_US:
+    from starlette.concurrency import run_in_threadpool
+
+    from .. import robinhood as rh
+
+    def _rh_conf_public(conn) -> dict:
+        c = rh.get_conf(conn)
+        return {"live": c["live"], "cap": c["cap"], "has_pin": bool(c["pin"]), "locked": c["locked"],
+                "used_today": rh.spent_today(conn)}
+
+    @app.get("/rh/status")
+    def rh_status():
+        return _rh_json(lambda: {**rh.status(), **_rh_conf_public(db())})
+
+    @app.post("/rh/login")
+    async def rh_login(request: Request):
+        d = await _body(request)
+        return await run_in_threadpool(_rh_json, lambda: rh.start_login((d.get("username") or "").strip(), d.get("password") or "",
+                                               (d.get("code") or "").strip()) or {"state": "waiting"})
+
+    @app.post("/rh/logout")
+    def rh_logout():
+        return _rh_json(lambda: rh.logout() or {})
+
+    @app.post("/rh/settings")
+    async def rh_settings(request: Request):
+        d = await _body(request)
+        conn = db()
+
+        def go():
+            if "new_pin" in d:
+                rh.set_pin(conn, str(d.get("new_pin") or ""), str(d.get("pin") or ""))
+            if "cap" in d:
+                rh.set_cap(conn, d["cap"])
+            if "live" in d:
+                rh.set_live(conn, bool(d["live"]), str(d.get("pin") or ""))
+            return _rh_conf_public(conn)
+        return await run_in_threadpool(_rh_json, go)
+
+    @app.post("/rh/preview")
+    async def rh_preview(request: Request):
+        d = await _body(request)
+        return await run_in_threadpool(_rh_json, lambda: rh.public(rh.preview(db(), d)))
+
+    @app.post("/rh/place")
+    async def rh_place(request: Request):
+        d = await _body(request)
+        return await run_in_threadpool(_rh_json, lambda: rh.place(db(), d.get("order") or {}, d.get("confirm") or "", str(d.get("pin") or "")))
+
+    @app.get("/rh/orders")
+    def rh_orders(symbol: str = ""):
+        return _rh_json(lambda: {"orders": rh.list_orders(db(), symbol or None)})
+
+    @app.post("/rh/orders/{oid}/refresh")
+    def rh_refresh(oid: int):
+        return _rh_json(lambda: {"order": rh.refresh_order(db(), oid)})
+
+    @app.post("/rh/orders/{oid}/cancel")
+    def rh_cancel(oid: int):
+        return _rh_json(lambda: {"order": rh.cancel_order(db(), oid)})
 
 
 @app.post("/check")

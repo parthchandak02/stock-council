@@ -21,3 +21,13 @@ uv run stock-council sheet HITECH  # one fact sheet
 ```
 
 Secrets come only from the environment (`OPENROUTER_API_KEY`, Cloudflare email settings); see `src/stock_council/mailer.py`.
+
+## Robinhood orders (US site)
+
+US stock and company pages have an "Order on Robinhood" panel: choose buy or sell, limit or market, shares and price, then **Preview order**. Preview only reads from Robinhood (quote, buying power, what you hold) and lists anything that blocks the order. To place it you type the order back (`BUY 10 AAPL`).
+
+- **Dry run is the default.** Placing then only logs the order on the page. Nothing goes to Robinhood until Settings → Robinhood → Live orders is switched on, which needs the order PIN. Each live order also asks for the PIN.
+- **Daily limit** (default $1,000) on the dollar value of live orders placed from the site in one New York day.
+- Five wrong PINs switch live orders off and lock them. To unlock: `stock-council robinhood unlock`. Other commands: `robinhood status`, `robinhood dry` (live off), `robinhood logout`.
+- Log in from Settings. Your password goes to Robinhood only and isn't stored, and Robinhood asks you to tap Approve in its app. The site keeps its own login at `DATA_DIR/robinhood/session.json` (0600) and renews it every day.
+- Robinhood has no official stock-trading API. This uses [pyhood](https://pypi.org/project/pyhood/), which talks to the API the Robinhood website uses, so it can break if Robinhood changes that API.

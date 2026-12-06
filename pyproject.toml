@@ -12,6 +12,7 @@ dependencies = [
     "jinja2>=3.1.6",
     "markdown>=3.11.3",
     "pandas>=3.1.1",
+    "pyhood==0.7.0",
     "python-multipart>=0.0.34",
     "uvicorn>=0.54.0",
     "yfinance>=1.8.0",

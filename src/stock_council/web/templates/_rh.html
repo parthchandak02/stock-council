@@ -1,0 +1,39 @@
+{# Robinhood order panel (US pages). Needs: icon, fold from _ui.html; sym, isin. All live data comes from /rh/*. #}
+{% from "_ui.html" import icon, fold %}
+{% call fold('Order on Robinhood', 'bank', 'Checking…', 'rhorder', 'order rh', False,
+    'data-symbol="' ~ sym ~ '" data-isin="' ~ isin ~ '"') %}
+  <div class="pb">
+    <div class="rh-login" hidden>
+      <p class="muted small">Not logged in to Robinhood. <a href="{{ B }}/settings#robinhood" style="text-decoration:underline">Log in from Settings</a>, then come back.</p>
+    </div>
+    <div class="rh-form" hidden>
+      <div class="rh-row">
+        <div class="side" role="radiogroup" aria-label="Buy or sell">
+          <label><input type="radio" name="rh_side" value="buy" checked><span class="buy">Buy</span></label>
+          <label><input type="radio" name="rh_side" value="sell"><span class="sell">Sell</span></label>
+        </div>
+        <div class="side" role="radiogroup" aria-label="Order type">
+          <label><input type="radio" name="rh_kind" value="limit" checked><span class="n">Limit</span></label>
+          <label><input type="radio" name="rh_kind" value="market"><span class="n">Market</span></label>
+        </div>
+      </div>
+      <div class="rh-grid">
+        <label class="field">Shares<input type="number" class="rh-qty" min="0" step="1" inputmode="decimal" placeholder="10"></label>
+        <label class="field rh-price-f">Limit price $<input type="number" class="rh-price" min="0" step="0.01" inputmode="decimal" placeholder="100.00"></label>
+        <label class="field rh-tif-f">Good for<select class="rh-tif"><option value="gtc">Until cancelled</option><option value="gfd">Today only</option></select></label>
+      </div>
+      <button type="button" class="btn ghost rh-preview-btn">{{ icon('eye', 16) }}Preview order</button>
+      <div class="rh-check" hidden aria-live="polite"></div>
+      <div class="rh-confirm" hidden>
+        <label class="field"><span>Type <b class="rh-phrase"></b> to confirm</span><input type="text" class="rh-typed" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <label class="field rh-pin-f" hidden>Order PIN<input type="password" class="rh-pin" inputmode="numeric" autocomplete="off"></label>
+        <button type="button" class="btn go rh-place">{{ icon('check', 16) }}<span>Place order</span></button>
+      </div>
+      <p class="rh-msg small" aria-live="polite"></p>
+    </div>
+    <div class="rh-log" hidden>
+      <p class="muted small" style="margin:0">Orders from this site</p>
+      <ul class="olog"></ul>
+    </div>
+  </div>
+{% endcall %}

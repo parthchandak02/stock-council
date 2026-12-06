@@ -39,7 +39,7 @@ if [ -d cook/stills/ux/changes ] && [ "${SC_REVIEWED:-}" != 1 ]; then
   exit 1
 fi
 git push -q origin main
-(cd /srv/stock-council && git pull -q --ff-only)
+(cd /srv/stock-council && git pull -q --ff-only && uv sync -q)   # uv sync: new dependencies (pyhood, 6 Dec 2026)
 # A check or screen started from the site runs inside the site: let it finish first (up to 6 min).
 # The site also carries on any that a restart cuts off, so this only saves waiting.
 for _ in $(seq 1 36); do

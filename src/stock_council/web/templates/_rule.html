@@ -1,7 +1,7 @@
 {% set is_m = v is string and v.startswith('@') %}
 <div class="rule">
   <select name="m" aria-label="Measure">
-    {% for g in ['Price & volume', 'Size & value', 'Quality', 'Growth', 'Cash', 'Owners'] %}<optgroup label="{{ g }}">
+    {% for g in ['Price & volume', 'Accumulation', 'Size & value', 'Quality', 'Growth', 'Cash', 'Owners'] %}<optgroup label="{{ g }}">
       {% for key, m in metrics.items() if m[1] == g %}<option value="{{ key }}" data-desc="{{ mhelp.get(key, m[3]) }}" {{ 'selected' if key == k }}>{{ m[0] }}{{ ' (' ~ m[2] ~ ')' if m[2] }}</option>{% endfor %}
     </optgroup>{% endfor %}
   </select>

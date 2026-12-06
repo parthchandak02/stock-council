@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS universe (
 """
 NEW_COLS = ["opm REAL", "npm REAL", "interest_cover REAL", "q_sales_yoy REAL", "q_profit_yoy REAL",
             "div_yield REAL", "ev_ebitda REAL", "lender INTEGER",
-            "insiders REAL", "institutions REAL", "short_float REAL", "short_days REAL", "short_chg REAL"]
+            "insiders REAL", "institutions REAL", "short_float REAL", "short_days REAL", "short_chg REAL",
+            "sales_yoy REAL", "profit_yoy REAL", "ocf REAL"]
 LENDER_WORDS = ("bank", "credit services", "mortgage", "insurance - ", "financial conglomerate")
 
 
@@ -61,6 +62,23 @@ METRICS = {
     "turnover_cr": ("Traded today", "Price & volume", f"{CUR} {UNIT}", ""),
     "delivery": ("Delivery today", "Price & volume", "%", "Share of volume actually delivered"),
     "delivery_30d": ("Delivery, 30-day average", "Price & volume", "%", ""),
+    "vs_50dma": ("Vs 50-day average", "Price & volume", "%", "Above the 50-day average is positive"),
+    # Accumulation (Dec 2026, Dad's "institutional buying at a bottom" prompts): see indicators.py
+    "rvol": ("Volume vs 20-day", "Accumulation", "×", "Today's volume ÷ average of the 20 sessions before"),
+    "rvol_3d": ("3-day volume vs 20-day", "Accumulation", "×", "Last 3 days' average volume ÷ the 20 sessions before"),
+    "rvol_max": ("Volume jump, 1 or 3 days", "Accumulation", "×", "The larger of the two volume jumps"),
+    "delivery_vs_5d": ("Delivery vs 5-day", "Accumulation", "pts", "Today's delivery % minus its 5-day average"),
+    "deliv_qty_x": ("Delivered shares vs 5-day", "Accumulation", "×", "Shares delivered today ÷ 5-day average"),
+    "cmf": ("Money flow (CMF 20)", "Accumulation", "", "Chaikin Money Flow, 20 days: -1 to +1"),
+    "ad_slope": ("A/D line trend, 20 days", "Accumulation", "", "Slope of the accumulation/distribution line"),
+    "obv_vs_avg": ("OBV vs its 20-day average", "Accumulation", "days", "Above 0 = on-balance volume above its average"),
+    "ema_cross_days": ("Days since 5/20 EMA cross", "Accumulation", "days", "0 = 5-day EMA crossed above 20-day today"),
+    "ema5_vs_20": ("5-day EMA vs 20-day EMA", "Accumulation", "%", ""),
+    "rsi": ("RSI (14)", "Accumulation", "", "Wilder's 14-day RSI"),
+    "rsi_low_20": ("Lowest RSI, 20 days", "Accumulation", "", "Below 35 = came out of oversold"),
+    "close_pos": ("Close in day's range", "Accumulation", "%", "100 = closed at the high"),
+    "candle": ("Close vs open", "Accumulation", "%", "Above 0 = green candle"),
+    "vs_avwap": ("Vs VWAP from the low", "Accumulation", "%", "Price vs volume-weighted price since the 60-day low"),
     "mcap": ("Market cap", "Size & value", f"{CUR} {UNIT}", ""),
     "pe": ("P/E", "Size & value", "", "Market cap ÷ last 12 months' profit"),
     "pb": ("P/B", "Size & value", "", "Market cap ÷ book value"),
@@ -72,6 +90,8 @@ METRICS = {
     "de": ("Debt / equity", "Quality", "", "Latest balance sheet"),
     "sales_cagr_3y": ("Sales growth, 3 yr", "Growth", "%", "Yearly average"),
     "profit_cagr_3y": ("Profit growth, 3 yr", "Growth", "%", "Yearly average"),
+    "sales_yoy": ("Sales growth, last year", "Growth", "%", "Latest year vs the year before"),
+    "profit_yoy": ("Profit growth, last year", "Growth", "%", "Latest year vs the year before"),
     "q_sales_yoy": ("Quarter sales vs year ago", "Growth", "%", "Latest quarter vs same quarter last year"),
     "q_profit_yoy": ("Quarter profit vs year ago", "Growth", "%", "Latest quarter vs same quarter last year"),
     "opm": ("Operating margin", "Quality", "%", "EBITDA ÷ sales, last year"),
@@ -83,10 +103,17 @@ METRICS = {
     "promoter": ("Promoter holding", "Owners", "%", "Latest quarter"),
     "promoter_chg": ("Promoter change, 1 yr", "Owners", "pts", "Percentage points vs a year ago"),
     "pledge": ("Promoter shares pledged", "Owners", "%", "Share of promoter holding pledged"),
+    "promoter_chg_q": ("Promoter change, last quarter", "Owners", "pts", "vs the quarter before"),
     "fii": ("Foreign funds (FII)", "Owners", "%", ""),
+    "fii_chg_q": ("FII change, last quarter", "Owners", "pts", "vs the quarter before"),
+    "dii_chg_q": ("DII change, last quarter", "Owners", "pts", "vs the quarter before"),
+    "smart_chg_q": ("Best of promoter/FII/DII change, last quarter", "Owners", "pts", "Above 0 = at least one of them bought"),
+    "public_ni": ("Public (non-institutions)", "Owners", "%", "Retail, HNIs and companies: not promoters, not funds"),
+    "public_ni_chg_q": ("Public change, last quarter", "Owners", "pts", "Below 0 = public is selling"),
     "dii": ("Indian funds (DII)", "Owners", "%", ""),
     "funds": ("All funds (FII + DII)", "Owners", "%", ""),
     "funds_chg": ("Funds change, 1 yr", "Owners", "pts", "FII + DII vs a year ago"),
+    "ocf": ("Operating cash flow", "Cash", f"{CUR} {UNIT}", "Cash from operations, last year"),
     "fcf": ("Free cash flow", "Cash", f"{CUR} {UNIT}", "Last year"),
     "fcf_neg_years": ("Years of negative free cash", "Cash", "of 3", ""),
 }
@@ -106,6 +133,31 @@ HELP = {
     "turnover_cr": "Value of all shares traded on the last day.",
     "delivery": "Of the shares traded today, the share that buyers actually kept rather than sold again the same day. High (40%+) usually means real buying; low means day-trading.",
     "delivery_30d": "The same delivery share, averaged over the last 30 trading days: the stock's normal level.",
+    "vs_50dma": "Price compared with its average over the last 50 trading days.",
+    "rvol": "Today's volume compared with the 20 trading days before. 2.5× or more is the kind of jump big buyers leave behind.",
+    "rvol_3d": "The last 3 days' average volume compared with the 20 days before them: catches buying spread over a few days.",
+    "rvol_max": "The bigger of the two: today's volume jump or the 3-day volume jump.",
+    "delivery_vs_5d": "Today's delivery share minus its average over the 5 days before, in points. Above 0 means more of today's buying was kept, not day-traded.",
+    "deliv_qty_x": "Shares actually delivered today compared with the 5 days before.",
+    "cmf": "Chaikin Money Flow over 20 days: is the stock closing near the day's high on big volume (above 0) or near the low (below 0)? Above 0.05 suggests steady buying.",
+    "ad_slope": "Whether the accumulation/distribution line has been rising (above 0) or falling over the last 20 days, in days of normal volume per day.",
+    "obv_vs_avg": "On-balance volume compared with its 20-day average, in days of normal volume. Above 0 means volume on up days is winning.",
+    "ema_cross_days": "How many trading days ago the 5-day average (EMA) crossed above the 20-day one. 0 = today. Blank if it is below now or crossed more than 20 days ago.",
+    "ema5_vs_20": "How far the 5-day EMA is above (or below) the 20-day EMA.",
+    "rsi": "Momentum from 0 to 100. Under 30-35 is oversold, over 70 is overbought; 45-65 is fresh strength without being stretched.",
+    "rsi_low_20": "The lowest RSI in the last 20 days. Under 35 with today's RSI above 50 means it came back from oversold.",
+    "close_pos": "Where the stock closed within the day's range: 100 = at the high, 0 = at the low. Over 75 means buyers held it up into the close.",
+    "candle": "Close compared with the day's open. Above 0 is a green candle.",
+    "vs_avwap": "Price compared with the average price paid (by volume) since the lowest low of the last 60 days. Above 0 means buyers from the bottom are in profit.",
+    "sales_yoy": "Sales in the latest year compared with the year before.",
+    "profit_yoy": "Profit in the latest year compared with the year before. Blank if the year before was a loss.",
+    "ocf": "Cash the business brought in from operations in the latest year. Above 0 is a must for most screens.",
+    "promoter_chg_q": "Change in the founders' share since the quarter before, in percentage points.",
+    "fii_chg_q": "Change in foreign funds' share since the quarter before, in percentage points.",
+    "dii_chg_q": "Change in Indian funds' share since the quarter before, in percentage points.",
+    "smart_chg_q": "The biggest of the promoter, FII and DII changes since the quarter before. Above 0 means at least one of them added.",
+    "public_ni": "Share held by the public outside the funds: retail, HNIs and companies (Screener's 'Public').",
+    "public_ni_chg_q": "Change in the public's share since the quarter before. Below 0 means smaller holders are selling, often to the funds or promoters.",
     "mcap": "What the whole company is worth at today's price: share price × number of shares.",
     "pe": "How many years of today's profit you pay for at this price. Lower is cheaper; compare with similar companies. Under 20 is cheap for most, over 40 is expensive.",
     "pb": "Price compared with the company's net worth on its books. Under 3 is usually reasonable; banks are judged mostly by this.",
@@ -148,7 +200,8 @@ HELP = {
 }
 
 if IS_US:   # US ownership: no promoter/pledge; insiders, institutions and short interest instead
-    for k in ("promoter", "promoter_chg", "pledge", "fii", "dii", "funds", "funds_chg", "delivery", "delivery_30d"):  # no delivery data in the US
+    for k in ("promoter", "promoter_chg", "pledge", "fii", "dii", "funds", "funds_chg", "delivery", "delivery_30d",
+              "delivery_vs_5d", "deliv_qty_x", "promoter_chg_q", "fii_chg_q", "dii_chg_q", "smart_chg_q", "public_ni", "public_ni_chg_q"):  # no delivery data in the US
         METRICS.pop(k, None)
     METRICS.update({
         "insiders": ("Insider holding", "Owners", "%", "Officers, directors, 10% owners"),
@@ -178,6 +231,29 @@ PRESETS = [
      "rules": [["from_high", ">", -5], ["spike_x", ">", 2], ["delivery", ">", 40], ["mcap", ">", 500]]},
     {"id": "cash", "name": "Cash machines", "desc": "Profit that turns into cash",
      "rules": [["cfo_conv", ">", 90], ["fcf_neg_years", "<", 1], ["de", "<", 0.5], ["roe", ">", 15]]},
+] + [
+    # Dad's two Gemini prompts (6 Dec 2026): big buyers stepping in at a bottom, and retail selling to funds.
+    # Rules are "above"/"below", so "at least 20% off the high" is from_high below -20, "crossed in the last 3
+    # sessions" is ema_cross_days below 3 (0, 1 or 2), and "RVOL today or 3-day" uses the larger of the two.
+    {"id": "bottom-strict", "name": "Bottom buying (strict)", "desc": "Volume, money flow and a fresh 5/20 cross off a low",
+     "cols": ["from_high", "rvol", "delivery", "cmf", "rsi", "ema_cross_days"],
+     "rules": (BOTTOM := [["price", ">", 50], ["mcap", ">", 1000], ["from_high", "<", -20], ["ema_cross_days", "<", 3],
+                         ["rvol_max", ">", 2.5], ["candle", ">", 0], ["close_pos", ">", 75], ["cmf", ">", 0.05],
+                         ["obv_vs_avg", ">", 0], ["rsi", ">", 45], ["rsi", "<", 65], ["delivery_vs_5d", ">", 0],
+                         ["pledge", "<", 20]])},
+    {"id": "bottom", "name": "Bottom buying", "desc": "The strict screen, loosened: 1.5× volume, cross in 5 days",
+     "cols": ["from_high", "rvol", "delivery", "cmf", "rsi", "ema_cross_days"],
+     "rules": (BOTTOM_RELAXED := [r for r in [["ema_cross_days", "<", 5] if r[0] == "ema_cross_days" else
+                                             ["rvol_max", ">", 1.5] if r[0] == "rvol_max" else r for r in BOTTOM]
+                                 if r[0] != "close_pos"])},
+    {"id": "smart-money", "name": "Smart money", "desc": "Growing firms where the public sells to funds or promoters",
+     "cols": ["from_high", "sales_yoy", "profit_yoy", "public_ni_chg_q", "fii_chg_q", "dii_chg_q", "promoter_chg_q"],
+     "rules": (SMART := [["mcap", ">", 1000], ["sales_yoy", ">", 10], ["sales_cagr_3y", ">", 10], ["profit_yoy", ">", 10],
+                        ["profit_cagr_3y", ">", 10], ["ocf", ">", 0], ["public_ni_chg_q", "<", 0], ["smart_chg_q", ">", 0],
+                        ["from_high", "<", -20], ["vs_50dma", ">", -10]])},
+    {"id": "smart-money-trigger", "name": "Smart money + bottom buying", "desc": "Both screens at once",
+     "cols": ["from_high", "rvol", "cmf", "rsi", "ema_cross_days", "sales_yoy", "profit_yoy", "public_ni_chg_q", "smart_chg_q"],
+     "rules": SMART + [r for r in BOTTOM_RELAXED if r not in SMART]},
 ]
 
 if IS_US:   # the same ideas sized for the US ($ millions), plus US-flavoured ones
@@ -248,7 +324,8 @@ def _candidates_in(conn) -> pd.DataFrame:
 COLS = ["isin", "symbol", "bse_code", "yahoo", "name", "sector", "industry", "shares_cr", "ttm_profit", "ttm_sales",
         "equity", "roe", "roe_3y", "roce", "roa", "de", "sales_cagr_3y", "profit_cagr_3y", "cfo_conv", "fcf",
         "fcf_neg_years", "asset_turnover", "updated", "error", "opm", "npm", "interest_cover", "q_sales_yoy",
-        "q_profit_yoy", "div_yield", "ev_ebitda", "lender", "insiders", "institutions", "short_float", "short_days", "short_chg"]
+        "q_profit_yoy", "div_yield", "ev_ebitda", "lender", "insiders", "institutions", "short_float", "short_days", "short_chg",
+        "sales_yoy", "profit_yoy", "ocf"]
 
 
 def _row(c: pd.Series, f: dict | None, err: str | None) -> tuple:
@@ -263,7 +340,38 @@ def _row(c: pd.Series, f: dict | None, err: str | None) -> tuple:
             a0.get("free_cash_flow"), neg if f else None, g("asset_turnover"), date.today().isoformat(), err,
             g("opm_pct"), g("npm_pct"), g("interest_cover"), g("q_sales_yoy_pct"), g("q_profit_yoy_pct"),
             g("div_yield_pct"), g("ev_ebitda"), int(is_lender(g("sector"), g("industry"))) if f else None,
-            g("insiders_pct"), g("institutions_pct"), g("short_pct_float"), g("short_ratio_days"), g("short_chg_1m_pct"))
+            g("insiders_pct"), g("institutions_pct"), g("short_pct_float"), g("short_ratio_days"), g("short_chg_1m_pct"),
+            *_yearly(f))
+
+
+def _growth(new, old):
+    if new is None or old is None or old <= 0:   # from a loss or zero, growth % means nothing
+        return None
+    return round((new / old - 1) * 100, 1)
+
+
+def _yearly(f: dict | None) -> tuple:
+    """Last year's sales and profit growth and operating cash flow, from the yearly results."""
+    a = (f or {}).get("annual") or []
+    if not a:
+        return (None, None, None)
+    a0, a1 = a[0], (a[1] if len(a) > 1 else {})
+    return (_growth(a0.get("sales"), a1.get("sales")), _growth(a0.get("net_profit"), a1.get("net_profit")),
+            a0.get("operating_cash_flow"))
+
+
+def fill_yearly_from_cache(conn=None) -> int:
+    """One-off (Dec 2026): fill sales_yoy / profit_yoy / ocf for every company from the fundamentals already
+    cached, so the new measures work tonight instead of after a week of rolling refreshes."""
+    import json
+    conn = conn or db()
+    n = 0
+    for r in conn.execute("SELECT u.isin, c.value FROM universe u JOIN cache c ON c.key = 'fund:' || u.yahoo "
+                          "WHERE u.error IS NULL").fetchall():
+        conn.execute("UPDATE universe SET sales_yoy=?, profit_yoy=?, ocf=? WHERE isin=?", (*_yearly(json.loads(r[1])), r[0]))
+        n += 1
+    conn.commit()
+    return n
 
 
 def refresh(limit: int | None = None, max_age_days: int = 7, force: list[str] | None = None,
@@ -346,7 +454,7 @@ def price_metrics(conn) -> tuple[str, pd.DataFrame]:
     from .config import DATA_DIR, MARKET
     day = conn.execute("SELECT max(date) FROM daily").fetchone()[0]
     rows = conn.execute("SELECT count(*) FROM daily WHERE date=?", (day,)).fetchone()[0]
-    latest = f"{day}-{rows}-v4"  # prices still arriving for the day -> a new key, never a frozen half-day
+    latest = f"{day}-{rows}-v5"  # prices still arriving for the day -> a new key, never a frozen half-day
     if IS_US:                    # FINRA's file lands after our prices: its arrival is a new key too
         from .offex import latest_day
         latest += "-" + (latest_day(conn) or "none")
@@ -400,14 +508,22 @@ def _price_metrics(conn) -> tuple[str, pd.DataFrame]:
     df = pd.read_sql_query(
         "SELECT date, isin, SUM(volume) vol, SUM(turnover) t, SUM(deliv_qty) dq, SUM(CASE WHEN deliv_qty IS NOT NULL THEN volume END) dv, "
         f"COALESCE(MAX(CASE WHEN exch='{PRIMARY_EXCH}' THEN close END), MAX(close)) close, "
-        f"COALESCE(MAX(CASE WHEN exch='{PRIMARY_EXCH}' THEN prev_close END), MAX(prev_close)) prev "
+        f"COALESCE(MAX(CASE WHEN exch='{PRIMARY_EXCH}' THEN prev_close END), MAX(prev_close)) prev, "
+        f"COALESCE(MAX(CASE WHEN exch='{PRIMARY_EXCH}' THEN open END), MAX(open)) open, "
+        f"COALESCE(MAX(CASE WHEN exch='{PRIMARY_EXCH}' THEN high END), MAX(high)) high, "
+        f"COALESCE(MAX(CASE WHEN exch='{PRIMARY_EXCH}' THEN low END), MAX(low)) low "
         f"FROM daily WHERE date >= ? GROUP BY date, isin", conn, params=(dates[-1],))
-    for c in ("vol", "t", "dq", "dv", "close", "prev"):   # floats: 0/0 must give NaN, not raise (US has no delivery data)
+    for c in ("vol", "t", "dq", "dv", "close", "prev", "open", "high", "low"):   # floats: 0/0 must give NaN, not raise (US has no delivery data)
         df[c] = pd.to_numeric(df[c], errors="coerce").astype(float)
     from .actions import adjust
-    df = adjust(df, conn, price_cols=("close", "prev"), volume_cols=("vol", "dq", "dv"))
+    df = adjust(df, conn, price_cols=("close", "prev", "open", "high", "low"), volume_cols=("vol", "dq", "dv"))
     today = dates[0]
     close = df.pivot_table(index="date", columns="isin", values="close", aggfunc="last").sort_index()
+    piv = {k: df.pivot_table(index="date", columns="isin", values=k, aggfunc="last").sort_index()
+                .reindex(index=close.index, columns=close.columns) for k in ("open", "high", "low")}
+    high = piv["high"].fillna(close)   # a day without a high/low on file counts as a flat day at the close
+    low = piv["low"].fillna(close)
+    opn = piv["open"].fillna(close)
     vol = df.pivot_table(index="date", columns="isin", values="vol", aggfunc="sum").sort_index()
     dq = df.pivot_table(index="date", columns="isin", values="dq", aggfunc=lambda x: x.sum(min_count=1)).sort_index()
     dv = df.pivot_table(index="date", columns="isin", values="dv", aggfunc=lambda x: x.sum(min_count=1)).sort_index()   # volume on exchanges that reported delivery
@@ -423,13 +539,21 @@ def _price_metrics(conn) -> tuple[str, pd.DataFrame]:
         "price": close.iloc[-1],
         "change_1d": (last["close"] / last["prev"] - 1) * 100,
         "ret_1w": ret(5), "ret_1m": ret(21), "ret_1y": ret(len(close) - 1),
-        "from_high": (close.iloc[-1] / close.max() - 1) * 100,
+        # 52-week high = highest intraday high of the last 250 sessions (Screener / Chartink definition; Dec 2026,
+        # was the highest close before)
+        "from_high": (close.iloc[-1] / high.tail(250).max() - 1) * 100,
         "vs_200dma": (close.iloc[-1] / close.tail(200).mean() - 1) * 100,
         "spike_x": vol.tail(5).mean() / vol.mean(),
         "volume": last["vol"], "turnover_cr": last["t"] / MARKET["unit"],
         "delivery": last["dq"] / last["dv"] * 100,
         "delivery_30d": (dq.tail(30).sum() / dv.tail(30).where(dq.tail(30).notna()).sum()) * 100,
     })
+    from .indicators import accumulation
+    vol_w = vol.reindex(index=close.index, columns=close.columns)
+    acc = accumulation(opn, high, low, close, vol_w,
+                       None if IS_US else dq.reindex(index=close.index, columns=close.columns),
+                       None if IS_US else dv.reindex(index=close.index, columns=close.columns))
+    out = out.join(acc, how="left")
     if IS_US:
         out = out.join(_offex(conn, vol, dates[-1]), how="left")
         for k in ("offex", "offex_20d", "offex_chg"):   # no FINRA data yet: blank columns, never missing ones
@@ -465,8 +589,14 @@ def table(conn) -> tuple[str, pd.DataFrame]:
     try:
         from .ownership import db as _odb
         _odb()
-        o = pd.read_sql_query("SELECT isin, promoter, promoter_1y, pledge, fii, dii, fii_1y, dii_1y FROM ownership", conn).set_index("isin")
+        o = pd.read_sql_query("SELECT isin, promoter, promoter_1y, pledge, fii, dii, fii_1y, dii_1y, public_ni, "
+                              "promoter_1q, fii_1q, dii_1q, public_ni_1q FROM ownership", conn).set_index("isin")
         df = df.join(o, how="left")
+        df["promoter_chg_q"] = df["promoter"] - df["promoter_1q"]
+        df["fii_chg_q"] = df["fii"] - df["fii_1q"]
+        df["dii_chg_q"] = df["dii"] - df["dii_1q"]
+        df["smart_chg_q"] = df[["promoter_chg_q", "fii_chg_q", "dii_chg_q"]].max(axis=1, skipna=True)
+        df["public_ni_chg_q"] = df["public_ni"] - df["public_ni_1q"]
         df["promoter_chg"] = df["promoter"] - df["promoter_1y"]
         df["funds"] = df["fii"] + df["dii"]
         df["funds_chg"] = df["funds"] - (df["fii_1y"] + df["dii_1y"])
@@ -513,6 +643,24 @@ def _valuation(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def _cond(df: pd.DataFrame, key: str, op: str, val) -> pd.Series:
+    """Which companies pass one rule. A blank measure fails, with two exceptions noted below."""
+    col = df[key]
+    if isinstance(val, str) and val.startswith("@"):
+        if val[1:] not in df.columns:
+            return pd.Series(True, index=df.index)
+        other = df[val[1:]]           # compare two measures, e.g. ROE above ROCE
+        cond = ((col > other) if op == ">" else (col < other)) & other.notna()
+    else:
+        cond = (col > val) if op == ">" else (col < val)
+    cond &= col.notna()
+    if key == "de" and "lender" in df.columns:
+        cond |= df["lender"].fillna(0).astype(bool)   # debt/equity doesn't apply to lenders
+    if key == "pledge" and op == "<":
+        cond |= col.isna()   # Dec 2026: NSE reports pledge for its companies (0 = none); BSE-only ones have no figure
+    return cond
+
+
 def run_rules(rules: list, conn=None, limit: int = 200) -> dict:
     conn = conn or db()
     today, df = table(conn)
@@ -523,16 +671,7 @@ def run_rules(rules: list, conn=None, limit: int = 200) -> dict:
         if key not in df.columns:
             skipped.append(METRICS.get(key, (key,))[0])   # its data didn't load: say so, never filter silently
             continue
-        col = df[key]
-        if isinstance(val, str) and val.startswith("@") and val[1:] in df.columns:
-            other = df[val[1:]]           # compare two measures, e.g. ROE above ROCE
-            cond = ((col > other) if op == ">" else (col < other)) & other.notna()
-        else:
-            cond = (col > val) if op == ">" else (col < val)
-        cond &= col.notna()
-        if key == "de" and "lender" in df.columns:
-            cond |= df["lender"].fillna(0).astype(bool)   # debt/equity doesn't apply to lenders
-        mask &= cond
+        mask &= _cond(df, key, op, val)
     hits = df[mask].copy()
     sort_key = next((k for k, _, _ in rules if k == "spike_x"), "mcap")
     if sort_key in hits.columns:
@@ -544,7 +683,7 @@ def run_rules(rules: list, conn=None, limit: int = 200) -> dict:
 
 
 # The Screener lists only these two by default; the others stay usable by link.
-SHOWN_PRESETS = ["volume-shock", "quality"]
+SHOWN_PRESETS = ["volume-shock", "quality", "bottom", "smart-money"]
 
 
 def rule_label(key: str, op: str, val) -> str:
@@ -574,18 +713,9 @@ def funnel(rules: list, conn=None) -> dict:
     for key, op, val in rules:
         if key not in df.columns:
             continue
-        col = df[key]
-        if isinstance(val, str) and val.startswith("@"):
-            if val[1:] not in df.columns:
-                continue
-            other = df[val[1:]]
-            cond = ((col > other) if op == ">" else (col < other)) & other.notna()
-        else:
-            cond = (col > val) if op == ">" else (col < val)
-        cond &= col.notna()
-        if key == "de" and "lender" in df.columns:
-            cond |= df["lender"].fillna(0).astype(bool)
-        left &= cond
+        if isinstance(val, str) and val.startswith("@") and val[1:] not in df.columns:
+            continue
+        left &= _cond(df, key, op, val)
         steps.append([rule_label(key, op, val), int(left.sum())])
     res["steps"] = steps
     return res

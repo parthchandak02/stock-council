@@ -26,9 +26,20 @@ CREATE TABLE IF NOT EXISTS ownership (
 """
 
 
+# Dec 2026: last quarter's split too, for quarter-on-quarter changes (public selling, funds buying)
+NEW_COLS = ["public_ni REAL", "promoter_1q REAL", "fii_1q REAL", "dii_1q REAL", "public_ni_1q REAL", "quarter_1q TEXT"]
+
+
 def db():
     conn = connect()
     ensure_schema(conn, "ownership", SCHEMA)
+    if not getattr(db, "_migrated", False):
+        have = {r[1] for r in conn.execute("PRAGMA table_info(ownership)")}
+        for col in NEW_COLS:
+            if col.split()[0] not in have:
+                conn.execute(f"ALTER TABLE ownership ADD COLUMN {col}")
+        conn.commit()
+        db._migrated = True
     return conn
 
 
@@ -59,10 +70,11 @@ def refresh_bulk(nse: NSE | None = None) -> dict:
 
 
 def refresh_detail(limit: int | None = None, pause: float = 1.2, only: set[str] | None = None) -> dict:
-    """Fund split now and a year ago, for companies whose latest filing we haven't read yet."""
+    """Fund split now, a quarter ago and a year ago, for companies whose latest filing we haven't read yet
+    (or read before the quarter-ago numbers were kept)."""
     conn = db()
-    rows = conn.execute("SELECT isin, symbol, quarter FROM ownership WHERE symbol IS NOT NULL AND "
-                        "(detail_quarter IS NULL OR detail_quarter != quarter)").fetchall()
+    rows = conn.execute("SELECT isin, symbol, quarter, detail_quarter FROM ownership WHERE symbol IS NOT NULL AND "
+                        "(detail_quarter IS NULL OR detail_quarter != quarter OR quarter_1q IS NULL)").fetchall()
     if only is not None:
         rows = [r for r in rows if r["isin"] in only]
     if limit:
@@ -70,15 +82,20 @@ def refresh_detail(limit: int | None = None, pause: float = 1.2, only: set[str] 
     nse, done, failed = NSE(), 0, 0
     for r in rows:
         try:
-            hist = nse.shareholding(r["symbol"], quarters=5, xbrl_for={0, 4})   # latest and a year back
+            known = r["detail_quarter"] == r["quarter"]      # year-ago split already read: skip that file
+            hist = nse.shareholding(r["symbol"], quarters=5, xbrl_for={0, 1} if known else {0, 1, 4})
             if not hist:
                 raise LookupError("no filings")
             now, ago = hist[0], (hist[4] if len(hist) > 4 else hist[-1])
+            q1 = hist[1] if len(hist) > 1 else {}
             conn.execute(
-                "UPDATE ownership SET fii=?, dii=?, mf=?, retail=?, promoter_1y=?, fii_1y=?, dii_1y=?, quarter_1y=?, "
+                "UPDATE ownership SET fii=?, dii=?, mf=?, retail=?, promoter_1y=?, fii_1y=COALESCE(?, fii_1y), "
+                "dii_1y=COALESCE(?, dii_1y), quarter_1y=?, public_ni=?, promoter_1q=?, fii_1q=?, dii_1q=?, public_ni_1q=?, quarter_1q=?, "
                 "detail_quarter=quarter WHERE isin=?",
                 (now.get("fii"), now.get("dii"), now.get("mutual_funds"), now.get("retail_small"),
-                 ago.get("promoter"), ago.get("fii"), ago.get("dii"), ago.get("quarter"), r["isin"]))
+                 ago.get("promoter"), ago.get("fii"), ago.get("dii"), ago.get("quarter"),
+                 now.get("public_non_institutions"), q1.get("promoter"), q1.get("fii"), q1.get("dii"),
+                 q1.get("public_non_institutions"), q1.get("quarter") or "-", r["isin"]))
             conn.commit()
             done += 1
         except Exception as e:

@@ -799,7 +799,7 @@ def screener(request: Request):
         save_setting(conn, "screener_state", state)
     edited = key in state["edits"]
     res = run_rules(rules, conn) if rules else None
-    extra = [k for k, _, _ in rules] + [v[1:] for _, _, v in rules if isinstance(v, str)]
+    extra = [k for k in active.get("cols") or [] if k in METRICS] + [k for k, _, _ in rules] + [v[1:] for _, _, v in rules if isinstance(v, str)]
     cols = DEFAULT_COLS + [k for k in dict.fromkeys(extra) if k not in DEFAULT_COLS]
     for x in saved:
         x["last"] = saved_screen_history(conn, x["id"])

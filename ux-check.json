@@ -17,8 +17,7 @@
     "/us/history",
     "/us/settings",
     "/us/run/3",
-    "/us/stock/2/NVDA",
-    "/screener?preset=smart-money-trigger"
+    "/us/stock/2/NVDA"
   ],
   "flows": [
     {

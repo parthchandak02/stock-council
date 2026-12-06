@@ -912,7 +912,9 @@ h1{font-family:var(--brand);font-weight:400;letter-spacing:0;font-size:30px;line
 .scr.on{border-color:var(--focus);background:var(--raise)}
 .scr span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .scrhead{display:none}
-@media (max-width:960px){.scrlist{flex-wrap:nowrap;overflow-x:auto}}
+/* Dec 2026: 4 screens + saved ones no longer fit one row; a wrapping grid instead of a sideways scroll on phones */
+@media (max-width:960px){.scrlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));overflow:visible}
+  .scr{max-width:none}}
 .sel-opt.has-desc{align-items:flex-start;padding-top:8px;padding-bottom:8px}
 .sel-t{display:flex;flex-direction:column;gap:2px;min-width:0}
 .sel-t small{font-size:12.5px;line-height:1.35;color:var(--mute);font-weight:400;white-space:normal}

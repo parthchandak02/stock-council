@@ -1203,18 +1203,15 @@ def company_results(request: Request, isin: str):
 
 @app.get("/chart/{isin}")
 def chart_api(isin: str, span: str = "1y", call: str = ""):
-    """Price chart data. span: 1y (our own files: covers 1M..1Y) or 3y / 5y / max (Yahoo)."""
+    """Price chart data. span: 1y (covers 1M..1Y), 3y, 5y (daily) or max (weekly)."""
     from .. import charts
     conn = db()
-    if span in charts.LONG:
-        row = conn.execute("SELECT max(date) d FROM daily WHERE isin=?", (isin,)).fetchone()
-        if not row or not row["d"]:
-            return JSONResponse({"bars": []}, status_code=404)
-        from ..screen import identity
-        data = charts.yahoo(conn, identity(conn, isin, row["d"])["yahoo_symbol"], span)
-    else:
-        data = charts.ours(conn, isin, call or None)
-    data["index"] = charts.index(conn, span if span in charts.LONG else "1y")
+    if span not in ("1y", "3y", "5y", "max"):
+        span = "1y"
+    data = charts.chart(conn, isin, span, call or None)
+    if not data["bars"]:
+        return JSONResponse({"bars": []}, status_code=404)
+    data["index"] = charts.index(conn, span)
     data["call"] = call or None
     return JSONResponse(data, headers={"cache-control": "private, max-age=600"})
 

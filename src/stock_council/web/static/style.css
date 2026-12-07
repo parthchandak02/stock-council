@@ -1027,3 +1027,8 @@ button.addrule .ic{color:var(--focus)}
   .hc-top .legend{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .hc-top .legend .lg{justify-content:flex-start;min-width:0;padding-inline:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+/* chart: Reset view after a drag or zoom (7 Dec 2026) */
+.pc-reset{position:absolute;left:10px;top:8px;z-index:3;font:500 12px var(--sans,inherit);padding:6px 12px;min-height:32px;border-radius:999px;border:1px solid var(--line2);background:var(--raise);color:var(--ink);cursor:pointer}
+@media (max-width:719px){.pc-reset{min-height:44px}}
+.pc-keys b{font-weight:500;color:var(--ink)}
+.pc-reset[hidden]{display:none}

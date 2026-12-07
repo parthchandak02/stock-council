@@ -12,7 +12,8 @@
     set(k, v) { try { localStorage.setItem('pc:' + k, JSON.stringify(v)); } catch (e) {} },
   };
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const RANGES = [['1M', 21], ['3M', 63], ['6M', 126], ['YTD', 'ytd'], ['1Y', 'all'], ['3Y', '3y'], ['5Y', '5y'], ['Max', 'max']];
+  // [label, months back by the calendar] like other chart sites; 3Y/5Y/Max load their own longer data
+  const RANGES = [['1M', 1], ['3M', 3], ['6M', 6], ['YTD', 'ytd'], ['1Y', 12], ['3Y', 36], ['5Y', 60], ['Max', 'max']];
 
   boxes.forEach(box => init(box));
 
@@ -21,7 +22,7 @@
     const el = box.querySelector('.pc'), tip = box.querySelector('.pc-tip'), read = box.querySelector('.pc-read');
     const state = {
       range: store.get('range', '6M'), type: store.get('type', 'line'),
-      ma50: store.get('ma50', true), ma200: store.get('ma200', false), cmp: store.get('cmp', false),
+      ma50: store.get('ma50', true), ma200: store.get('ma200', true), cmp: store.get('cmp', false),
     };
     const cache = {};
     let chart, chart2, rel, main, vol, s50, s200, sIdx, data, bars = [], byTime = new Map();
@@ -76,7 +77,21 @@
     const link = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
       if (syncing || !r) return; syncing = true; b.timeScale().setVisibleLogicalRange(r); syncing = false; });
     link(chart, chart2); link(chart2, chart);
+    // Drag to move, pinch or scroll to zoom; a Reset button brings the chosen range back.
+    const reset = document.createElement('button');
+    reset.type = 'button'; reset.className = 'pc-reset'; reset.textContent = 'Reset view'; reset.hidden = true;
+    el.parentElement.appendChild(reset);
+    reset.addEventListener('click', () => fit());
+    // shown only after the person drags, pinches or scrolls the chart itself
+    let fitting = false, touched = false;
+    ['pointerdown', 'wheel', 'touchstart'].forEach(ev => el.addEventListener(ev, () => { touched = true; }, {passive: true}));
+    chart.timeScale().subscribeVisibleLogicalRangeChange(r => { if (!fitting && touched && r) reset.hidden = false; });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { chart.applyOptions(theme()); chart2.applyOptions(theme2()); draw(); });
+
+    function fit() {
+      fitting = true; chart.timeScale().fitContent(); chart2.timeScale().fitContent(); fitting = false;
+      reset.hidden = true; touched = false;
+    }
 
     async function fetchSpan(span) {
       if (cache[span]) return cache[span];
@@ -98,11 +113,21 @@
       draw();
     }
 
+    // The range starts at the last close on or before the same date 1/3/6/12... months back, so the change
+    // shown is close-to-close over exactly that period. Max: the whole history.
     function startIndex() {
       const n = bars.length, r = RANGES.find(x => x[0] === state.range)[1];
-      if (typeof r === 'number') return Math.max(0, n - r - 1);
-      if (r === 'ytd') { const y = bars[n - 1].t.slice(0, 4); const i = bars.findIndex(b => b.t >= y + '-01-01'); return Math.max(0, i - 1); }
-      return 0;
+      if (r === 'max') return 0;
+      const last = bars[n - 1].t;
+      let from;
+      if (r === 'ytd') from = last.slice(0, 4) + '-01-01';
+      else { const d = new Date(last + 'T00:00:00Z'); const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - r);
+             const dim = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, dim));
+             from = d.toISOString().slice(0, 10); }
+      state.partial = bars[0].t > from;   // the stock's history starts inside this range (newly listed)
+      let i = bars.findIndex(b => b.t > from);
+      if (i < 0) return n - 1;
+      return Math.max(0, i - 1);
     }
 
     function draw() {
@@ -120,7 +145,8 @@
         main = chart.addCandlestickSeries({ upColor: C.up, downColor: C.down, wickUpColor: C.up, wickDownColor: C.down, borderVisible: false, priceFormat: fmt, lastValueVisible: true, priceLineVisible: false });
         main.setData(view.map(b => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c })));
       } else {
-        main = chart.addAreaSeries({ lineColor: C.price, lineWidth: 2, topColor: hexA(C.price, 0.22), bottomColor: hexA(C.price, 0), priceFormat: fmt, priceLineVisible: false });
+        main = chart.addAreaSeries({ lineColor: C.price, lineWidth: 2, topColor: hexA(C.price, 0.22), bottomColor: hexA(C.price, 0), priceFormat: fmt, priceLineVisible: false,
+          autoscaleInfoProvider: cmp ? undefined : orig => { const r = orig(); if (r && r.priceRange) r.priceRange.minValue = Math.max(0, r.priceRange.minValue); return r; } });
         main.setData(view.map(b => ({ time: b.t, value: cmp ? pct(b.c) : b.c })));
       }
       if (rel) chart2.removeSeries(rel);
@@ -150,7 +176,7 @@
       view.filter(b => (b.x || 0) >= thr).slice(-12).map(b => b.t).forEach(t => marks.push({ time: t, position: 'belowBar', color: C.spike, shape: 'circle', size: 0.6 }));
       if (data.call && byTime.has(data.call) && data.call >= from) marks.push({ time: data.call, position: 'aboveBar', color: css('--ink'), shape: 'arrowDown' });   // no text: it was cut off at the right edge; the legend says what it is
       main.setMarkers(marks.sort((a, b) => a.time < b.time ? -1 : 1));
-      chart.timeScale().fitContent(); chart2.timeScale().fitContent();
+      fit();
       readout(null);
       const key = (k, sw, label) => `<button type="button" class="lgd" data-k="${k}" aria-pressed="${!!state[k]}">${sw}${label}</button>`;
       box.querySelector('.pc-legend').innerHTML = [
@@ -161,24 +187,38 @@
 ].join('');
       const keys = box.querySelector('.pc-keys');   // what the marks mean: in the caption, not among the switches
       if (keys) keys.innerHTML = [`<span><i class="sw" style="background:${C.spike}"></i>volume over ${thr}× usual</span>`,
-        data.call && data.call >= from ? '<span>▼ day of the call</span>' : ''].join('');
+        data.call && data.call >= from ? '<span>▼ day of the call</span>' : '',
+        lowHigh(view)].join('');
+    }
+
+    // the lowest low and highest high in the range shown, with their days
+    function lowHigh(view) {
+      const hi = view.slice(1).reduce((a, b) => b.h > a.h ? b : a, view[view.length - 1]);
+      const lo = view.slice(1).reduce((a, b) => b.l < a.l ? b : a, view[view.length - 1]);
+      return `<span>${state.range} low <b>${fmtP(lo.l)}</b> ${short(lo.t)} · high <b>${fmtP(hi.h)}</b> ${short(hi.t)}</span>`;
     }
 
     // ---------- readout ----------
     const fmtP = v => v == null ? '–' : cur + (v >= 1000 ? v.toLocaleString(undefined, {maximumFractionDigits: 0}) : v.toFixed(2));
     const fmtV = v => v >= 1e7 ? (v / 1e7).toFixed(2) + ' Cr' : v >= 1e5 && !cur.includes('$') ? (v / 1e5).toFixed(1) + ' L' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v.toLocaleString();
     const sign = x => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(1) + '%';
+    // beside the crosshair, on whichever side has room, never past either edge of the chart
+    function placeTip(x, w) {
+      const tw = tip.offsetWidth, right = x + 14, left = x - tw - 14;
+      tip.style.left = Math.max(4, Math.min(w - tw - 4, x > w / 2 ? left : right)) + 'px';
+    }
     function readout(t) {
       const i0 = startIndex();
       const i = t && byTime.has(t) ? byTime.get(t) : bars.length - 1;
       const b = bars[i], first = bars[i0], prev = bars[i - 1];
       const ch = (b.c / first.c - 1) * 100;
-      read.innerHTML = `<b>${fmtP(b.c)}</b><span class="${ch >= 0 ? 'pos' : 'neg'}">${sign(ch)}</span><span class="faint">${t ? 'since ' + short(first.t) : 'over ' + state.range}</span>`;
+      read.innerHTML = `<b>${fmtP(b.c)}</b><span class="${ch >= 0 ? 'pos' : 'neg'}">${sign(ch)}</span><span class="faint">${t || state.partial ? 'since ' + short(first.t) : 'over ' + state.range}</span>`;
       if (!t) { tip.hidden = true; return; }
       const val = (arr) => { const p = (arr || []).find(x => x.t === b.t); return p ? p.v : null; };
       const day = prev ? (b.c / prev.c - 1) * 100 : null;
+      const wk = (data.source || '').includes('weekly');
       const rows = [
-        ['Close' + (day == null ? '' : ` <em class="${day >= 0 ? 'pos' : 'neg'}">${sign(day)}</em>`), fmtP(b.c)],
+        [(wk ? 'Week close' : 'Close') + (day == null ? '' : ` <em class="${day >= 0 ? 'pos' : 'neg'}">${sign(day)}</em>`), fmtP(b.c)],
         ['Open', fmtP(b.o)], ['High', fmtP(b.h)], ['Low', fmtP(b.l)],
         ['Volume' + (b.x ? ` <em class="${b.x >= thr ? 'warn' : 'faint'}">${b.x}× usual</em>` : ''), fmtV(b.v)],
       ];
@@ -189,7 +229,7 @@
         const ip = data.index.points, a = ip.find(p => p.t >= first.t), z = [...ip].reverse().find(p => p.t <= b.t);
         if (a && z) rows.push([`<i class="ln sidx"></i>${data.index.name}`, sign((z.v / a.v - 1) * 100)]);
       }
-      tip.innerHTML = `<div class="pc-tip-h">${nice(b.t, true)}</div>` + rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+      tip.innerHTML = `<div class="pc-tip-h">${wk ? 'Week to ' + nice(b.t) : nice(b.t, true)}</div>` + rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
       tip.hidden = false;
     }
     const short = t => new Date(t + 'T00:00:00').toLocaleDateString(undefined, t.slice(0, 4) === bars[bars.length - 1].t.slice(0, 4) ? {day: 'numeric', month: 'short'} : {day: 'numeric', month: 'short', year: 'numeric'});
@@ -202,7 +242,7 @@
       readout(t);
       if (b && main && chart.setCrosshairPosition) { syncing = true; chart.setCrosshairPosition(state.cmp ? 0 : b.c, p.time, main); syncing = false; }
       const w = el.clientWidth, x = p.point.x;
-      tip.style.left = (x > w / 2 ? Math.max(4, x - tip.offsetWidth - 14) : x + 14) + 'px';
+      placeTip(x, w);
     });
     chart.subscribeCrosshairMove(p => {
       if (syncing) return;
@@ -213,7 +253,7 @@
       const t = typeof p.time === 'string' ? p.time : `${p.time.year}-${String(p.time.month).padStart(2, '0')}-${String(p.time.day).padStart(2, '0')}`;
       readout(t);
       const w = el.clientWidth, x = p.point.x;
-      tip.style.left = (x > w / 2 ? Math.max(4, x - tip.offsetWidth - 14) : x + 14) + 'px';
+      placeTip(x, w);
     });
     load();
   }

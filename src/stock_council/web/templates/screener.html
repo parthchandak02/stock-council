@@ -35,16 +35,14 @@
       <div id="rulelist">
       {% for k, o, v in rules %}{% include "_rule.html" %}{% endfor %}
       </div>
+      <button type="button" class="addrule" id="addrule">{{ icon('plus', 15) }}Add rule</button>
+      <div class="removed" id="removed" hidden></div>
+      <script type="application/json" id="baserules">{{ active.rules|tojson }}</script>
       <template id="ruletpl">{% with k='roe', o='>', v='' %}{% include "_rule.html" %}{% endwith %}</template>
-      <div class="panel-foot">
-        <span class="acts-l">
-          <button type="button" class="btn ghost" id="addrule">{{ icon('plus', 15) }}Add rule</button>
-          {% if edited %}<button type="submit" class="btn ghost" form="resetform">{{ icon('back', 15) }}Reset</button>{% endif %}
-        </span>
-        <span class="acts">
-          <button type="button" class="btn" id="savebtn" aria-expanded="false" aria-controls="savebox">{{ icon('save', 15) }}Save</button>
-          <button class="btn">{{ icon('filter', 15) }}Screen</button>
-        </span>
+      <div class="panel-foot rulefoot">
+        {% if edited %}<button type="submit" class="btn ghost" form="resetform">{{ icon('back', 15) }}Reset</button>{% endif %}
+        <button type="button" class="btn ghost" id="savebtn" aria-expanded="false" aria-controls="savebox">{{ icon('save', 15) }}Save</button>
+        <button class="btn">{{ icon('filter', 15) }}Screen</button>
       </div>
       <div class="savebox" id="savebox" hidden>
         {% if active.kind == 'saved' %}
@@ -70,11 +68,11 @@
     {% if res %}
     <form method="post" action="{{ B }}/council" id="pickform" class="panel">
       <div class="ph"><h2>{{ res.hits|length }} match{{ 'es' if res.hits|length != 1 }}</h2>
-        <span class="acts"><a class="btn ghost" href="{{ B }}/screener.csv?{{ rules_qs(rules) }}">{{ icon('download', 15) }}CSV</a>
+        <span class="acts resacts"><a class="btn ghost" href="{{ B }}/screener.csv?{{ rules_qs(rules) }}">{{ icon('download', 15) }}CSV</a>
         <button class="btn" id="askbtn" disabled>{{ icon('council', 15) }}<span>Ask the council</span></button></span></div>
       {% if res.hits %}
       <div class="tblwrap"><table class="tbl results" id="results">
-        <thead><tr><th class="ck"><span class="faint" title="Tick up to 10, then Ask the council">{{ icon('check', 13) }}</span></th><th data-k="name">Stock</th><th data-k="spark" data-help="The price over the last 3 months.">3 months</th>
+        <thead><tr><th class="ck"><label class="ckhit"><input type="checkbox" id="pickall" aria-label="Select all{{ ' (first 10)' if res.hits|length > 10 }}" title="Select all{{ ' (first 10)' if res.hits|length > 10 }}"></label></th><th data-k="name">Stock</th><th data-k="spark" data-help="The price over the last 3 months.">3 months</th>
         {% for k in cols %}{% set hp = mhelp.get(k, metrics[k][3]) %}<th data-k="{{ k }}"{% if hp %} data-help="{{ hp }}"{% endif %}>{{ metrics[k][0] }}{% if metrics[k][2] %} <span class="u">{{ metrics[k][2] }}</span>{% endif %}{% if hp %}<button type="button" class="qh" aria-label="What is {{ metrics[k][0] }}?">?</button>{% endif %}</th>{% endfor %}</tr></thead>
         <tbody>
         {% set top = (res.hits|map(attribute='spike_x')|reject('none')|max) if 'spike_x' in cols else 1 %}

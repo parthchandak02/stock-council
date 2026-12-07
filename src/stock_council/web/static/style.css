@@ -991,3 +991,39 @@ button.lgd:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 @media (max-width:600px){.rh-acts .btn{min-height:44px}}
 .set>.rh-msg:empty{display:none}
 .rh-phrase{color:var(--ink);font-weight:600}
+
+/* Screener (7 Dec 2026, Parth): an edited screen shows what changed. Changed rules get a yellow edge and the
+   changed part (measure, above/below, value) in yellow; rules taken out are listed under the list. */
+.rule.chg{box-shadow:inset 3px 0 0 var(--hold);background:color-mix(in srgb,var(--hold) 5%,transparent)}
+.rule.c-new>.sel:first-child .sel-btn,.rule.c-op .sel.op .sel-btn,.rule.c-val .val .numv,.rule.c-val .val .sel.vs.on .sel-btn{
+  border-color:color-mix(in srgb,var(--hold) 70%,transparent);background:color-mix(in srgb,var(--hold) 13%,var(--bg))}
+.removed{margin:0 16px 12px;padding:8px 12px;border-radius:8px;font-size:13px;color:var(--hold);
+  background:color-mix(in srgb,var(--hold) 9%,transparent);display:flex;flex-wrap:wrap;gap:4px 10px}
+.removed s{text-decoration-color:color-mix(in srgb,var(--hold) 55%,transparent)}
+.removed[hidden]{display:none}
+/* Add rule sits at the end of the list it adds to; Reset, Save, Screen share one row (Screen is the one filled button) */
+button.addrule{display:flex;width:calc(100% - 32px);margin:12px 16px;background:transparent;color:var(--mute);border:1px dashed var(--line2);font-weight:500}
+button.addrule:hover{color:var(--ink);border-color:var(--mute)}
+button.addrule .ic{color:var(--focus)}
+.rulefoot{justify-content:flex-end;flex-wrap:nowrap}
+@media (max-width:719px){
+  button.addrule{min-height:44px}
+  .rulefoot{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;padding:12px 16px}
+  .rulefoot .btn{padding-inline:8px}
+  /* results head: count and CSV on one line, Ask the council full width under them */
+  .ph .resacts{display:contents}
+  .ph:has(.resacts) h2{flex:1}
+  .resacts #askbtn{flex:1 1 100%}
+  /* column heads: wide enough for two or three lines, not a tower of single words */
+  .results th{min-width:104px;font-size:12px}
+  .results th.ck{min-width:0}
+}
+.results th.ck{vertical-align:bottom}
+/* Phones (7 Dec 2026): chart switches in tidy equal columns instead of loose pills that leave one alone on a line */
+@media (max-width:540px){
+  .pc-row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .pc-row2 .pc-type{grid-column:1/-1;justify-self:start}
+  .pc-row2 .lgd{justify-content:flex-start;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hc-top .legend{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .hc-top .legend .lg{justify-content:flex-start;min-width:0;padding-inline:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}

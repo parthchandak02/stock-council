@@ -5,7 +5,40 @@
     list.insertAdjacentHTML('beforeend', tpl.innerHTML);
     window.ui && window.ui.enhance(list.lastElementChild);
     list.lastElementChild.querySelector('input').focus();
+    marks();
   });
+
+  // ---- what differs from the screen as saved: changed parts in yellow, removed rules listed ----
+  let base = [];
+  try { base = JSON.parse(document.getElementById('baserules')?.textContent || '[]'); } catch (e) {}
+  const label = m => (tpl?.content.querySelector(`select[name=m] option[value="${m}"]`)?.textContent || m).trim();
+  const same = (a, b) => String(a) === String(b) || (!isNaN(parseFloat(a)) && parseFloat(a) === parseFloat(b));
+  function marks() {
+    if (!list || !document.getElementById('baserules')) return;
+    const left = base.map((r, i) => ({r, i})), rows = [...list.querySelectorAll('.rule')];
+    const cur = rows.map(el => ({el, m: el.querySelector('select[name=m]').value, o: el.querySelector('select[name=o]').value,
+      v: (el.querySelector('select.vs')?.value) || el.querySelector('.numv')?.value || ''}));
+    const take = f => { const j = left.findIndex(f); return j < 0 ? null : left.splice(j, 1)[0].r; };
+    // exact matches first, then the same measure and side (value changed), then the same measure (side changed)
+    const hit = new Map();
+    cur.forEach(c => { const b = take(x => x.r[0] === c.m && x.r[1] === c.o && same(x.r[2], c.v)); if (b) hit.set(c, 'same'); });
+    cur.forEach(c => { if (hit.has(c)) return; const b = take(x => x.r[0] === c.m && x.r[1] === c.o); if (b) hit.set(c, 'val'); });
+    cur.forEach(c => { if (hit.has(c)) return; const b = take(x => x.r[0] === c.m); if (b) hit.set(c, same(b[2], c.v) ? 'op' : 'opval'); });
+    cur.forEach(c => {
+      const h = hit.get(c) || 'new', cl = c.el.classList;
+      cl.toggle('chg', h !== 'same'); cl.toggle('c-new', h === 'new');
+      cl.toggle('c-op', h === 'op' || h === 'opval'); cl.toggle('c-val', h === 'val' || h === 'opval');
+    });
+    const rm = document.getElementById('removed');
+    if (rm) {
+      const gone = left.map(({r}) => `${label(r[0])} ${r[1] === '>' ? 'above' : 'below'} ${typeof r[2] === 'string' ? label(r[2].slice(1)) : r[2]}`);
+      rm.hidden = !gone.length;
+      rm.replaceChildren(...(gone.length ? ['Removed ', ...gone.map(t => { const x = document.createElement('s'); x.textContent = t; return x; })] : []));
+    }
+  }
+  list?.addEventListener('input', marks); list?.addEventListener('change', marks);
+  list?.addEventListener('click', e => { if (e.target.closest('.rm')) setTimeout(marks); });
+  marks();
   // Each rule's value is a number or another measure ("@key"), kept in the hidden v field.
   function sync(rule) {
     const num = rule.querySelector('.numv'), vs = rule.querySelector('select.vs'), hid = rule.querySelector('input[name=v]');
@@ -67,13 +100,21 @@
     for (const [k, v] of ruleParams()) saveForm.insertAdjacentHTML('beforeend', `<input type="hidden" class="rp" name="${k}" value="${String(v).replace(/"/g, '&quot;')}">`);
   });
 
-  const form = document.getElementById('pickform'), btn = document.getElementById('askbtn');
-  form?.addEventListener('change', () => {
-    const boxes = [...form.querySelectorAll('input[name=pick]')], n = boxes.filter(b => b.checked).length;
+  const form = document.getElementById('pickform'), btn = document.getElementById('askbtn'), all = document.getElementById('pickall');
+  const picks = () => [...form.querySelectorAll('tbody input[name=pick]')];   // in the order shown (sorting moves rows)
+  function picked() {
+    const boxes = picks(), n = boxes.filter(b => b.checked).length;
     boxes.forEach(b => { b.disabled = !b.checked && n >= 10; });
     btn.disabled = n === 0;
     btn.querySelector('span').textContent = n ? `Ask the council (${n})` : 'Ask the council';
+    if (all) { const cap = Math.min(10, boxes.length); all.checked = n > 0 && n >= cap; all.indeterminate = n > 0 && n < cap; }
+  }
+  all?.addEventListener('change', () => {
+    const on = all.checked;
+    picks().forEach((b, i) => { b.checked = on && i < 10; });
+    picked();
   });
+  form?.addEventListener('change', e => { if (e.target !== all) picked(); });
 
   const table = document.getElementById('results');
   table?.querySelectorAll('th[data-k]').forEach((th, i) => {

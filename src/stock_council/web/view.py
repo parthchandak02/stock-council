@@ -207,7 +207,7 @@ def short_fail(s: str) -> str:
 
 
 SMALL_WORDS = {"AND": "and", "OF": "of", "THE": "the", "&": "&"}
-DROP = {"LIMITED", "LTD", "LTD.", "LIMIT", "LIMI", "LIM"}
+DROP = {"LIMITED", "LIMITE", "LTD", "LTD.", "LIMIT", "LIMI", "LIM"}
 
 
 def nice_name(name: str | None) -> str:

@@ -1136,3 +1136,4 @@ a.tick:hover i{border-color:var(--ink)}
 .fbi-ctx dd{margin:0;overflow-wrap:anywhere}
 .fbi-acts{display:flex;gap:8px;flex-wrap:wrap}
 .fbi-acts .btn{min-height:40px}
+.fbshow a{min-width:52px;justify-content:center}

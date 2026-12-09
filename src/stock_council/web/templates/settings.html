@@ -9,7 +9,7 @@
 <nav class="panel setlinks" aria-label="Past runs">
   <a href="{{ B }}/history">{{ icon('history', 18) }}<span><b>History</b><small>Every run and the broker orders prepared</small></span>{{ icon('chev', 16, 'chev') }}</a>
   <a href="{{ B }}/track">{{ icon('target', 18) }}<span><b>Track record</b><small>How the calls did, against the {{ 'S&P 500' if IS_US else 'Nifty 50' }}</small></span>{{ icon('chev', 16, 'chev') }}</a>
-  <a href="/feedback">{{ icon('chat', 18) }}<span><b>Feedback</b><small>{% if feedback_new %}{{ feedback_new }} new · {% endif %}What you and Dad sent with the Feedback button</small></span>{{ icon('chev', 16, 'chev') }}</a>
+  <a href="/feedback">{{ icon('chat', 18) }}<span><b>Feedback</b><small>{% if feedback_new %}{{ feedback_new }} new · {% endif %}Sent with the Feedback button</small></span>{{ icon('chev', 16, 'chev') }}</a>
 </nav>
 
 <div class="two even">

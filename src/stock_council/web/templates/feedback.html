@@ -3,7 +3,7 @@
 {% block main %}
 <a class="back" href="/settings">{{ icon('back', 16) }}Settings</a>
 <div class="pagehead"><div><h1>Feedback</h1><p>{{ n_new }} new · from the Feedback button, India and US</p></div>
-  <nav class="mkt" aria-label="Show">
+  <nav class="mkt fbshow" aria-label="Show">
     <a href="/feedback" class="{{ 'on' if show != 'all' }}">New</a>
     <a href="/feedback?show=all" class="{{ 'on' if show == 'all' }}">All</a>
   </nav></div>

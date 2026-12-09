@@ -40,6 +40,7 @@
     </div>
   </details>
   <button type="button" class="srch-btn" id="srch-btn" aria-label="Find a stock" aria-expanded="false" aria-controls="srch">{{ icon('search', 18) }}</button>
+  <button type="button" class="fb-btn" id="fb-btn" aria-label="Send feedback" aria-haspopup="dialog">{{ icon('chat', 18) }}<span>Feedback</span></button>
 </header>
 <main>{% block main %}{% endblock %}</main>
 <footer class="foot">{{ flag('us' if IS_US else 'in') }} {{ M.name }} · facts from {{ "SEC filings and market data" if IS_US else "NSE and BSE filings" }} · opinions from AI models · not investment advice</footer>
@@ -48,5 +49,7 @@
 <script src="/static/ui.js?v={{ BUILD }}"></script>
 <script src="/static/update.js?v={{ BUILD }}"></script>
 <script src="/static/prefetch.js?v={{ BUILD }}" defer></script>
+{% include "_feedback.html" %}
+<script src="/static/feedback.js?v={{ BUILD }}" defer></script>
 {% block scripts %}{% endblock %}
 </body></html>

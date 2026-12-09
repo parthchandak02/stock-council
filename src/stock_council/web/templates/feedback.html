@@ -1,0 +1,46 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, flag %}
+{% block title %}Feedback · Sabha{% endblock %}
+{% block main %}
+<a class="back" href="/settings">{{ icon('back', 16) }}Settings</a>
+<div class="pagehead"><div><h1>Feedback</h1><p>{{ n_new }} new · from the Feedback button, India and US</p></div>
+  <nav class="mkt" aria-label="Show">
+    <a href="/feedback" class="{{ 'on' if show != 'all' }}">New</a>
+    <a href="/feedback?show=all" class="{{ 'on' if show == 'all' }}">All</a>
+  </nav></div>
+<section class="panel">
+{% if not items %}
+  <div class="empty">{{ icon('chat', 28) }}<p class="muted">{{ 'Nothing new. Everything sent has been dealt with.' if show != 'all' else 'No feedback yet. The Feedback button is at the top of every page.' }}</p></div>
+{% else %}
+<div class="fbl">
+{% for f in items %}
+  <article class="fbi" id="f{{ f.id }}">
+    <div class="fbi-top">
+      <span><b>{{ f.who or 'Someone' }}</b> <span class="muted">· {{ f.created|day }}, {{ f.created|clock }}</span></span>
+      <span>{% if f.market %}{{ flag(f.market) }} {% endif %}{% if f.status == 'done' %}<span class="chip buy">Done</span>{% else %}<span class="chip hold">New</span>{% endif %}</span>
+    </div>
+    <a class="muted small" href="{{ f.path }}" style="text-decoration:underline">{{ (f.title or 'Page')|replace(' · Sabha', '') }} · {{ f.path[:80] }}</a>
+    {% if f.text %}<p class="fbi-txt">{{ f.text }}</p>{% endif %}
+    {% for x in f.files if x.kind == 'voice' %}
+    <div class="fbi-voice"><audio controls preload="none" src="/feedback/file/{{ f.id }}/{{ x.name }}"></audio>
+      {% if f.transcript %}<p class="fbi-txt">{{ icon('mic', 16) }} {{ f.transcript }}</p>{% else %}<span class="faint small">No text version of the voice note</span>{% endif %}</div>
+    {% endfor %}
+    {% set pics = f.files|rejectattr('kind', 'equalto', 'voice')|list %}
+    {% if pics %}<div class="fbi-pics">{% for x in pics %}<a href="/feedback/file/{{ f.id }}/{{ x.name }}" target="_blank" aria-label="{{ 'Screen' if x.kind == 'screen' else 'Photo' }} {{ loop.index }}, full size"><img src="/feedback/file/{{ f.id }}/{{ x.name }}" alt="" loading="lazy"></a>{% endfor %}</div>{% endif %}
+    {% set c = f.context %}
+    <details class="fbi-ctx"><summary>Device and page details</summary>
+      <dl><dt>Screen</dt><dd>{{ c.viewport }} at {{ c.dpr }}x{{ ', dark' if c.dark }}{{ ', home-screen app' if c.app }}</dd>
+        <dt>Browser</dt><dd>{{ c.ua }}</dd>
+        <dt>Version</dt><dd>{{ c.build }}</dd>
+        {% if c.errors %}<dt>Errors</dt><dd>{{ c.errors|join('; ') }}</dd>{% endif %}
+        <dt>Sent to</dt><dd>{{ 'WhatsApp ' ~ (f.notified|clock) if f.notified else 'Not on WhatsApp' }}</dd></dl>
+    </details>
+    <form class="fbi-acts" method="post" action="/feedback/{{ f.id }}/status"><input type="hidden" name="show" value="{{ show }}">
+      {% if f.status == 'done' %}<button class="btn ghost" name="status" value="new">{{ icon('undo', 16) }}Mark as new</button>
+      {% else %}<button class="btn" name="status" value="done">{{ icon('check', 16) }}Mark done</button>{% endif %}
+    </form>
+  </article>
+{% endfor %}
+</div>
+{% endif %}
+</section>
+{% endblock %}

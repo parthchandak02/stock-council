@@ -128,6 +128,9 @@ def main() -> None:
     e.add_argument("run_id", type=int)
     rhp = sub.add_parser("robinhood", help="US: Robinhood login state; unlock after wrong PINs; switch live orders off")
     rhp.add_argument("action", choices=["status", "unlock", "dry", "logout"])
+    fbp = sub.add_parser("feedback", help="list feedback from the site (open ones; --all for every one); --done ID ticks one off")
+    fbp.add_argument("--all", action="store_true")
+    fbp.add_argument("--done", type=int, metavar="ID")
     sv = sub.add_parser("serve")
     sv.add_argument("--port", type=int, default=int(os.environ.get("SC_PORT", 8306)))
     a = ap.parse_args()
@@ -214,6 +217,20 @@ def main() -> None:
             print(run())
     elif a.cmd == "email":
         send_run_email(a.run_id)
+    elif a.cmd == "feedback":
+        from . import feedback as fb
+        if a.done:
+            fb.set_status(a.done, "done")
+            print("done", a.done)
+        for f in fb.listing(None if a.all else "new"):
+            print(f"#{f['id']} {f['created']} {f['who'] or '?'} [{f['status']}] {f['page']}")
+            for t in (f["text"], f["transcript"] and "voice: " + f["transcript"]):
+                if t:
+                    print("   " + t.replace("\n", "\n   "))
+            for x in f["files"]:
+                print(f"   file: {fb.DIR / str(f['id']) / x['name']}")
+            if f["context"].get("errors"):
+                print("   errors:", "; ".join(f["context"]["errors"]))
     elif a.cmd == "serve":
         import uvicorn
         uvicorn.run("stock_council.web.app:app", host="127.0.0.1", port=a.port, proxy_headers=True)

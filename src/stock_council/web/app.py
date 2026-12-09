@@ -309,7 +309,7 @@ if not IS_US:
         return Response(r.content, status_code=r.status_code, headers=out)
 
 
-_JSON_PATHS = ("/holdings/", "/version", "/screener/draft", "/orders", "/healthz", "/rh/")
+_JSON_PATHS = ("/holdings/", "/feedback/file/", "/version", "/screener/draft", "/orders", "/healthz", "/rh/")
 
 
 def _friendly(request: Request, status: int, title: str, text: str):
@@ -754,6 +754,7 @@ def settings_page(request: Request, saved: str = "", sent: str = ""):
         "spend": spend, "key": openrouter_key(), "evening": evening_screen(st),
         "screen_choices": [("preset:" + p["id"], p["name"]) for p in PRESETS] + [("s:" + x["id"], x["name"]) for x in st.get("screens") or []],
         "addr_status": status, "times": times, "run": _latest_screen(db()),
+        "feedback_new": 0 if IS_US else __import__("stock_council.feedback", fromlist=["count_new"]).count_new(),
         "daynames": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]})
 
 
@@ -1310,6 +1311,53 @@ def healthz():
 def version():
     """The page polls this; a new value means a deploy happened and the page offers a reload."""
     return JSONResponse({"build": BUILD}, headers={"cache-control": "no-store"})
+
+
+# ---------- feedback (India app only: US pages post here too, so it all lands in one list) ----------
+if not IS_US:
+    from .. import feedback as fb
+
+    @app.post("/feedback")
+    async def feedback_send(request: Request):
+        form = await request.form()
+        images, voice = [], None
+        for key, kind in (("screen", "screen"), ("photo", "photo")):
+            for up in form.getlist(key):
+                if hasattr(up, "read"):
+                    images.append((kind, up.content_type or "", await up.read()))
+        v = form.get("voice")
+        if hasattr(v, "read"):
+            voice = (v.content_type or "", await v.read())
+        try:
+            ctx = json.loads(form.get("context") or "{}")
+        except ValueError:
+            ctx = {}
+        try:
+            fid = fb.save(text=form.get("text") or "", who=form.get("who") or "", page=form.get("page") or "",
+                          title=form.get("title") or "", market=form.get("market") or "", context=ctx,
+                          images=images, voice=voice)
+        except ValueError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+        return JSONResponse({"ok": True, "id": fid})
+
+    @app.get("/feedback", response_class=HTMLResponse)
+    def feedback_page(request: Request, show: str = "new"):
+        items = fb.listing(None if show == "all" else "new")
+        return tpl.TemplateResponse(request, "feedback.html", {
+            "items": items, "show": show, "n_new": fb.count_new(), "nav": "settings"})
+
+    @app.post("/feedback/{fid}/status")
+    async def feedback_status(fid: int, request: Request):
+        form = await request.form()
+        fb.set_status(fid, "done" if form.get("status") == "done" else "new")
+        return RedirectResponse(f"/feedback?show={form.get('show') or 'new'}#f{fid}", status_code=303)
+
+    @app.get("/feedback/file/{fid}/{name}")
+    def feedback_file(fid: int, name: str, request: Request):
+        p = fb.file_path(fid, name)
+        if not p:
+            return page_404(request)
+        return FileResponse(p, headers={"cache-control": "private, max-age=86400"})
 
 
 # Last, so it never shadows a page route.

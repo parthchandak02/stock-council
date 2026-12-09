@@ -17,7 +17,8 @@
     "/us/history",
     "/us/settings",
     "/us/run/3",
-    "/us/stock/2/NVDA"
+    "/us/stock/2/NVDA",
+    "/feedback"
   ],
   "flows": [
     {

@@ -1,7 +1,7 @@
 // Site-styled dropdowns: every <select> becomes a button + list that looks the same on every device.
 // The real <select> stays (hidden) inside the form, so submitting and change listeners keep working.
 (function () {
-  const ICON = n => `<svg class="ic" width="16" height="16" aria-hidden="true"><use href="/static/icons.svg?v=1#${n}-b"/></svg>`;
+  const ICON = n => `<svg class="ic" width="16" height="16" aria-hidden="true"><use href="/static/icons.svg?v=2#${n}-b"/></svg>`;
   let open = null;
 
   function label(sel) {

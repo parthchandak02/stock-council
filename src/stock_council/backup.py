@@ -15,7 +15,7 @@ from .config import DB_PATH, MARKET
 
 PREFIX = "stock-council" if MARKET["code"] == "in" else f"stock-council-{MARKET['code']}"
 
-KEEP = ["settings", "runs", "picks", "orders", "screen_hits"]
+KEEP = ["settings", "runs", "picks", "orders", "screen_hits", "feedback"]
 DEFAULT_DIR = "/srv/backups/stock-council"
 
 
@@ -64,6 +64,8 @@ def restore(gz_path: str) -> None:
     from .settings import get_settings
     conn = db()
     orders_db()
+    from .feedback import db as _fb_db
+    _fb_db()
     get_settings(conn)
     conn.execute(f"ATTACH DATABASE '{raw}' AS b")
     for t in KEEP:

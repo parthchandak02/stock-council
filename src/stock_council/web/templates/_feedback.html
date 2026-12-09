@@ -1,0 +1,31 @@
+{# The Feedback sheet: opened from the header button on every page (India and US). Posts to the India app's /feedback. #}
+{% from "_ui.html" import icon %}
+<dialog class="fb" id="fb" aria-labelledby="fb-h">
+  <form id="fb-form" method="dialog" novalidate>
+    <div class="fb-head"><h2 id="fb-h">{{ icon('chat', 18) }}Feedback</h2>
+      <button type="button" class="fb-x" id="fb-x" aria-label="Close">{{ icon('x', 18) }}</button></div>
+    <textarea id="fb-text" rows="4" aria-label="Your feedback" placeholder="What's wrong, or what would make this better?"></textarea>
+    <div class="fb-att" id="fb-att" aria-label="Attached">
+      <button type="button" class="fb-tile add" id="fb-shot" hidden>{{ icon('camera', 20) }}<span>This screen</span></button>
+      <label class="fb-tile add" id="fb-photo-l">{{ icon('image', 20) }}<span>Photo</span><input type="file" id="fb-photo" accept="image/*" multiple></label>
+      <button type="button" class="fb-tile add" id="fb-mic">{{ icon('mic', 20) }}<span>Voice</span></button>
+    </div>
+    <div class="fb-voice" id="fb-voice" hidden>
+      <span class="fb-rec" id="fb-rec"><i></i><b id="fb-time">0:00</b><span>Recording</span></span>
+      <button type="button" class="btn" id="fb-stop">{{ icon('stop', 16) }}Stop</button>
+      <audio id="fb-audio" controls hidden></audio>
+      <button type="button" class="btn ghost fb-rm" id="fb-voice-rm" hidden>{{ icon('trash', 16) }}Remove voice note</button>
+    </div>
+    <label class="fb-who"><span>Your name</span><input id="fb-who" autocomplete="name" maxlength="40" placeholder="So we know who sent it"></label>
+    <p class="fb-err" id="fb-err" role="alert" hidden></p>
+    <div class="fb-foot"><span class="faint small">Sends the page you're on and your screen size too</span>
+      <button type="submit" class="btn" id="fb-send">{{ icon('chat', 16) }}Send feedback</button></div>
+  </form>
+  <div class="fb-draw" id="fb-draw" hidden>
+    <div class="fb-draw-bar"><span>Draw on it to point things out</span>
+      <button type="button" class="btn ghost" id="fb-undo">{{ icon('undo', 16) }}Undo</button>
+      <button type="button" class="btn" id="fb-done">{{ icon('check', 16) }}Done</button></div>
+    <div class="fb-canvas"><canvas id="fb-cv"></canvas></div>
+  </div>
+</dialog>
+<div class="fb-toast" id="fb-toast" role="status" hidden>{{ icon('check', 16) }}<span>Thanks, feedback sent</span></div>

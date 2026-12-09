@@ -251,9 +251,6 @@ PRESETS = [
      "rules": (SMART := [["mcap", ">", 1000], ["sales_yoy", ">", 10], ["sales_cagr_3y", ">", 10], ["profit_yoy", ">", 10],
                         ["profit_cagr_3y", ">", 10], ["ocf", ">", 0], ["public_ni_chg_q", "<", 0], ["smart_chg_q", ">", 0],
                         ["from_high", "<", -20], ["vs_50dma", ">", -10]])},
-    {"id": "smart-money-trigger", "name": "Smart money + bottom buying", "desc": "Smart money + bottom buying",
-     "cols": ["from_high", "rvol", "cmf", "rsi", "ema_cross_days", "sales_yoy", "profit_yoy", "public_ni_chg_q", "smart_chg_q"],
-     "rules": SMART + [r for r in BOTTOM_RELAXED if r not in SMART]},
 ]
 
 if IS_US:   # the same ideas sized for the US ($ millions), plus US-flavoured ones
@@ -661,17 +658,62 @@ def _cond(df: pd.DataFrame, key: str, op: str, val) -> pd.Series:
     return cond
 
 
-def run_rules(rules: list, conn=None, limit: int = 200) -> dict:
-    conn = conn or db()
-    today, df = table(conn)
-    total = len(df)
+def _mask(df: pd.DataFrame, rules: list) -> tuple[pd.Series, list]:
+    """Companies that pass every rule, and the rules whose data didn't load (skipped, never filtered silently)."""
     mask = pd.Series(True, index=df.index)
     skipped = []
     for key, op, val in rules:
         if key not in df.columns:
-            skipped.append(METRICS.get(key, (key,))[0])   # its data didn't load: say so, never filter silently
+            skipped.append(METRICS.get(key, (key,))[0])
             continue
         mask &= _cond(df, key, op, val)
+    return mask, skipped
+
+
+def combine_masks(masks: list[pd.Series], mode: str = "all") -> pd.Series:
+    """Several screens at once (Dec 2026, Dad: "screen 1 + 2 + 3"): "all" = pass every screen, "any" = pass
+    at least one. No screens = nothing passes."""
+    if not masks:
+        return pd.Series(dtype=bool)
+    out = masks[0].copy()
+    for m in masks[1:]:
+        out = (out & m) if mode == "all" else (out | m)
+    return out
+
+
+def run_combined(screens: list[dict], mode: str = "all", conn=None, limit: int = 200) -> dict:
+    """screens = [{"key", "name", "rules"}, ...] (each with its own edits). Same result shape as run_rules, plus
+    each screen's own count and, per stock, the names of the screens it passed."""
+    conn = conn or db()
+    today, df = table(conn)
+    hits, counts, skipped = combine_frame(df, screens, mode)
+    newest = conn.execute("SELECT max(updated), min(updated), count(*) FROM universe").fetchone()
+    return {"day": today, "universe": len(df), "hits": hits.head(limit).reset_index().to_dict("records"),
+            "skipped": skipped, "counts": counts, "total": len(hits),
+            "fund_updated": newest[0], "fund_oldest": newest[1], "fund_count": newest[2]}
+
+
+def combine_frame(df: pd.DataFrame, screens: list[dict], mode: str = "all") -> tuple[pd.DataFrame, dict, list]:
+    """The companies passing the combination (most screens passed first, then biggest), each screen's own
+    count, and rules skipped for missing data."""
+    masks, skipped = [], []
+    for sc in screens:
+        m, sk = _mask(df, sc["rules"])
+        masks.append(m)
+        skipped += [x for x in sk if x not in skipped]
+    hits = df[combine_masks(masks, mode).reindex(df.index, fill_value=False)].copy()
+    names = [sc["name"] for sc in screens]
+    hits["matched"] = [[n for n, m in zip(names, masks) if m.get(i, False)] for i in hits.index]
+    hits["_n"] = hits["matched"].map(len)
+    hits = hits.sort_values(["_n", "mcap"], ascending=False).drop(columns="_n")
+    return hits, {sc["key"]: int(m.sum()) for sc, m in zip(screens, masks)}, skipped
+
+
+def run_rules(rules: list, conn=None, limit: int = 200) -> dict:
+    conn = conn or db()
+    today, df = table(conn)
+    total = len(df)
+    mask, skipped = _mask(df, rules)
     hits = df[mask].copy()
     sort_key = next((k for k, _, _ in rules if k == "spike_x"), "mcap")
     if sort_key in hits.columns:
@@ -682,7 +724,9 @@ def run_rules(rules: list, conn=None, limit: int = 200) -> dict:
             "fund_updated": newest[0], "fund_oldest": newest[1], "fund_count": newest[2]}
 
 
-# The Screener lists only these two by default; the others stay usable by link.
+# The Screener lists these by default; the others stay usable by link. Screens are combined in the Screener
+# ("Smart money + bottom buying" was a preset until 9 Dec 2026; its link now opens that combination).
+COMBO_REDIRECTS = {"smart-money-trigger": ("smart-money,bottom", "all")}
 SHOWN_PRESETS = ["volume-shock", "quality", "bottom", "smart-money"]
 
 

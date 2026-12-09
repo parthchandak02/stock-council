@@ -17,6 +17,8 @@ urls += [f"/run/{r}" for (r,) in db.execute("select id from runs")]
 urls += [f"/run/{r}/live" for (r,) in db.execute("select id from runs")]
 urls += [f"/stock/{r}/{i}" for r, i in db.execute("select run_id, isin from picks")]
 urls += [f"/screener?preset={p['id']}" for p in universe.PRESETS]
+ids = [p["id"] for p in universe.PRESETS]   # combinations: two, three and all screens, both modes, and the CSV
+urls += [f"/screener{x}?screens={','.join(c)}{m}" for c in (ids[:2], ids[-3:], ids) for m in ("", "&mode=any") for x in ("", ".csv")]
 urls += [u for (i,) in db.execute("select distinct isin from picks") for u in (f"/company/{i}", f"/company/{i}/results", f"/chart/{i}?span=1y")]
 urls += [f"/screener?m={k}&o=>&v=1&from=preset:volume-shock" for k in universe.METRICS]
 bad = [(u, s) for u in urls if (s := c.get(u).status_code) >= 500]

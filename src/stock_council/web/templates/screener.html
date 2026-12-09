@@ -3,6 +3,7 @@
 {% macro fmt(k, x) -%}
 {%- if x is not defined or x is none or x != x %}–{% elif k in ('mcap', 'turnover_cr', 'fcf', 'ocf') %}{{ '{:,.0f}'.format(x) }}{% elif k == 'volume' %}{{ '{:,.0f}'.format(x) }}{% elif k == 'price' %}{{ M.cur }}{{ '{:,.2f}'.format(x) if x < 1000 else '{:,.0f}'.format(x) }}{% elif k in ('spike_x', 'rvol', 'rvol_3d', 'rvol_max', 'deliv_qty_x') %}{{ '%.1f'|format(x) }}×{% elif k in ('cmf', 'ad_slope') %}{{ '%.2f'|format(x) }}{% elif k == 'ema_cross_days' %}{{ x|int }}{% elif k in ('de', 'pb', 'peg') %}{{ '%.2f'|format(x) }}{% elif k == 'fcf_neg_years' %}{{ x|int }}{% else %}{{ '%.1f'|format(x) }}{% endif -%}
 {%- endmacro %}
+{% macro tick(key, name) %}{% if key in ticks %}<a data-noprefetch class="tick {{ 'on' if key in ticked }}" href="{{ ticks[key] }}" aria-label="{{ ('Take ' ~ name ~ ' out of the combination') if key in ticked else ('Combine with ' ~ name) }}" title="{{ 'Take out' if key in ticked else 'Combine' }}"><i>{% if key in ticked %}{{ icon('check', 13) }}{% endif %}</i></a>{% else %}<span class="tick on"><i>{{ icon('check', 13) }}</i></span>{% endif %}{% endmacro %}
 {% block main %}
 <div class="pagehead"><div><h1>Screener</h1>
   <p>{% if res %}{{ res.universe|num }} traded companies · prices of {{ res.day|day }}{% else %}Find stocks with your own rules{% endif %}</p></div></div>
@@ -14,20 +15,31 @@
     <div class="ph"><h2>{{ icon('filter', 16) }}Screens</h2></div>
     <div class="scrlist">
       {% for p in presets %}{% set key = 'preset:' ~ p.id %}
-      <a data-noprefetch class="scr {{ 'on' if active.key == key }}" href="{{ B }}/screener?preset={{ p.id }}"><b>{{ p.name }}{% if key in edited_keys %}<i class="edot" title="Edited"></i>{% endif %}</b><span>{{ p.desc }}</span></a>
+      <div class="scrcell"><a data-noprefetch class="scr {{ 'on' if key in ticked }}" href="{{ B }}/screener?preset={{ p.id }}"><b>{{ p.name }}{% if key in edited_keys %}<i class="edot" title="Edited"></i>{% endif %}</b><span>{% if combo and key in res.counts %}{{ res.counts[key] }} match{{ 'es' if res.counts[key] != 1 }}{% else %}{{ p.desc }}{% endif %}</span></a>{{ tick(key, p.name) }}</div>
       {% endfor %}
       {% if saved %}<div class="scrhead">Your screens</div>{% endif %}
       {% for x in saved %}{% set key = 's:' ~ x.id %}
       <div class="scrrow">
-      <a data-noprefetch class="scr {{ 'on' if active.key == key }}" href="{{ B }}/screener?s={{ x.id }}"><b>{{ x.name }}{% if key in edited_keys %}<i class="edot" title="Edited"></i>{% endif %}</b>
-        <span>{% if evening_key == key %}evening run · {% endif %}{% if x.last %}{{ x.last.count }} last night{% if x.last.new %} · {{ x.last.new|length }} new{% endif %}{% elif x.daily %}checked every evening{% else %}saved{% endif %}</span></a>
-      <form method="post" action="{{ B }}/screener/delete" class="scrdel"><input type="hidden" name="sid" value="{{ x.id }}"><button type="submit" aria-label="Delete {{ x.name }}" title="Delete">{{ icon('trash', 16) }}</button></form>
+      <a data-noprefetch class="scr {{ 'on' if key in ticked }}" href="{{ B }}/screener?s={{ x.id }}"><b>{{ x.name }}{% if key in edited_keys %}<i class="edot" title="Edited"></i>{% endif %}</b>
+        <span>{% if combo and key in res.counts %}{{ res.counts[key] }} match{{ 'es' if res.counts[key] != 1 }} · {% endif %}{% if evening_key == key %}evening run · {% endif %}{% if x.last %}{{ x.last.count }} last night{% if x.last.new %} · {{ x.last.new|length }} new{% endif %}{% elif x.daily %}checked every evening{% else %}saved{% endif %}</span></a>
+      {{ tick(key, x.name) }}<form method="post" action="{{ B }}/screener/delete" class="scrdel"><input type="hidden" name="sid" value="{{ x.id }}"><button type="submit" aria-label="Delete {{ x.name }}" title="Delete">{{ icon('trash', 16) }}</button></form>
       </div>
       {% endfor %}
     </div>
   </nav>
 
   <div class="col">
+    {% if combo %}
+    <div class="panel combobox">
+      <div class="ph"><h2>Combined</h2>
+        <span class="r seg" role="group" aria-label="Stocks that pass"><a data-noprefetch href="{{ combo.all_href }}" class="{{ 'on' if combo.mode == 'all' }}">All of</a><a data-noprefetch href="{{ combo.any_href }}" class="{{ 'on' if combo.mode == 'any' }}">Any of</a></span></div>
+      <ul class="combolist">
+        {% for sc in combo.screens %}<li><a class="cname" href="{{ sc.href }}" title="Open its rules"><b>{{ sc.name }}</b>{% if sc.edited %}<i class="edot" title="Edited"></i>{% endif %}{{ icon('chev', 14) }}</a>
+          <span class="chip">{{ res.counts[sc.key] }}</span>
+          <a class="rm" href="{{ sc.drop }}" aria-label="Take {{ sc.name }} out">{{ icon('x', 15) }}</a></li>{% endfor %}
+      </ul>
+    </div>
+    {% else %}
     <form class="panel rulebox" method="get" action="{{ B }}/screener" id="rules">
       <input type="hidden" name="from" value="{{ active.key }}">
       <div class="ph"><h2>{{ active.name }}</h2>
@@ -63,29 +75,31 @@
     <form method="post" action="{{ B }}/screener/save" id="saveform" hidden><input type="hidden" name="from" value="{{ active.key }}"></form>
     <form method="post" action="{{ B }}/screener/reset" id="resetform" hidden><input type="hidden" name="key" value="{{ active.key }}"></form>
     {% if active.kind == 'saved' %}<form method="post" action="{{ B }}/screener/delete" id="delform" hidden><input type="hidden" name="sid" value="{{ active.id }}"></form>{% endif %}
+    {% endif %}
 
     {% if res and res.skipped %}<div class="note bad">{{ icon('alert', 16) }}<span>Skipped {{ res.skipped|join(', ') }}: that data didn't load today, so those rules weren't applied.</span></div>{% endif %}
     {% if res %}
     <form method="post" action="{{ B }}/council" id="pickform" class="panel">
       <div class="ph"><h2>{{ res.hits|length }} match{{ 'es' if res.hits|length != 1 }}</h2>
-        <span class="acts resacts"><a class="btn ghost" href="{{ B }}/screener.csv?{{ rules_qs(rules) }}">{{ icon('download', 15) }}CSV</a>
+        <span class="acts resacts"><a class="btn ghost" href="{{ B }}/screener.csv?{{ ('screens=' ~ combo.param ~ ('&mode=any' if combo.mode == 'any' else '')) if combo else rules_qs(rules) }}">{{ icon('download', 15) }}CSV</a>
         <button class="btn" id="askbtn" disabled>{{ icon('council', 15) }}<span>Ask the council</span></button></span></div>
       {% if res.hits %}
       <div class="tblwrap"><table class="tbl results" id="results">
-        <thead><tr><th class="ck"><label class="ckhit"><input type="checkbox" id="pickall" aria-label="Select all{{ ' (first 10)' if res.hits|length > 10 }}" title="Select all{{ ' (first 10)' if res.hits|length > 10 }}"></label></th><th data-k="name">Stock</th><th data-k="spark" data-help="The price over the last 3 months.">3 months</th>
+        <thead><tr><th class="ck"><label class="ckhit"><input type="checkbox" id="pickall" aria-label="Select all{{ ' (first 10)' if res.hits|length > 10 }}" title="Select all{{ ' (first 10)' if res.hits|length > 10 }}"></label></th><th data-k="name">Stock</th>{% if combo and combo.mode == 'any' %}<th data-k="matched" data-help="Which of the combined screens this stock passed.">Passed</th>{% endif %}<th data-k="spark" data-help="The price over the last 3 months.">3 months</th>
         {% for k in cols %}{% set hp = mhelp.get(k, metrics[k][3]) %}<th data-k="{{ k }}"{% if hp %} data-help="{{ hp }}"{% endif %}>{{ metrics[k][0] }}{% if metrics[k][2] %} <span class="u">{{ metrics[k][2] }}</span>{% endif %}{% if hp %}<button type="button" class="qh" aria-label="What is {{ metrics[k][0] }}?">?</button>{% endif %}</th>{% endfor %}</tr></thead>
         <tbody>
         {% set top = (res.hits|map(attribute='spike_x')|reject('none')|max) if 'spike_x' in cols else 1 %}
         {% for h in res.hits %}
         <tr><td class="ck"><label class="ckhit"><input type="checkbox" name="pick" value="{{ h.isin }}|{{ h.symbol }}" aria-label="Pick {{ h.symbol }}"></label></td>
           <td data-v="{{ (h.name or h.symbol)|nice }}"><a class="co" href="{{ B }}/company/{{ h.isin }}"><b>{{ (h.name or h.symbol)|nice }}</b><span class="faint sym">{{ h.symbol }}{% if h.sector %} · {{ h.sector }}{% endif %}</span></a></td>
+          {% if combo and combo.mode == 'any' %}<td class="passed" data-v="{{ h.matched|length }}">{% for n in h.matched %}<span class="chip">{{ n }}</span>{% endfor %}</td>{% endif %}
           <td class="sp" data-v="{{ (h.spark[-1] / h.spark[0] * 100 - 100)|round(1) if h.spark and h.spark|length > 2 else '' }}">{{ spark(h.spark) }}</td>
           {% for k in cols %}{% set x = h[k] if k in h else none %}<td data-v="{{ x if x is not none and x == x else '' }}" class="{{ 'pos' if k in ('change_1d','ret_1w','ret_1m','ret_1y') and x and x > 0 else 'neg' if k in ('change_1d','ret_1w','ret_1m','ret_1y') and x and x < 0 }}">{% if k == 'spike_x' and x == x and x is not none %}<span class="spikebar"><span class="gauge"><i class="bg-warn" style="width:{{ (x / (top or 1) * 100)|round(0) }}%"></i></span>{{ fmt(k, x) }}</span>{% else %}{{ fmt(k, x) }}{% endif %}</td>{% endfor %}
         </tr>{% endfor %}
         </tbody>
       </table></div>
       <div class="panel-foot"><span class="muted small">Tick up to 10, then Ask the council{% if show_costs() %} (about {{ (avg_stock or 0.06)|usd }} each){% endif %}.</span></div>
-      {% else %}<div class="empty small muted">Nothing matches every rule. Try loosening one.</div>{% endif %}
+      {% else %}<div class="empty small muted">{% if combo %}No stock passes {{ 'all of these screens' if combo.mode == 'all' else 'any of these screens' }}.{% if combo.mode == 'all' %} Try <a href="{{ combo.any_href }}">Any of</a>.{% endif %}{% else %}Nothing matches every rule. Try loosening one.{% endif %}</div>{% endif %}
     </form>
     <p class="faint small">Fundamentals: {{ res.fund_count|num }} companies, refreshed on a rolling weekly cycle (newest {{ res.fund_updated|day }}). Prices, volume{{ '' if IS_US else ' and delivery' }}: every trading evening.{% if IS_US %} Yearly figures from SEC 10-K filings where available.{% endif %}</p>
     {% endif %}

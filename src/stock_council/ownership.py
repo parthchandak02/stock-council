@@ -79,11 +79,26 @@ def refresh_detail(limit: int | None = None, pause: float = 1.2, only: set[str] 
         rows = [r for r in rows if r["isin"] in only]
     if limit:
         rows = rows[:limit]
-    nse, done, failed = NSE(), 0, 0
+    nse, done, failed, streak = NSE(), 0, 0, 0
     for r in rows:
         try:
             known = r["detail_quarter"] == r["quarter"]      # year-ago split already read: skip that file
-            hist = nse.shareholding(r["symbol"], quarters=5, xbrl_for={0, 1} if known else {0, 1, 4})
+            for attempt in range(3):
+                try:
+                    hist = nse.shareholding(r["symbol"], quarters=5, xbrl_for={0, 1} if known else {0, 1, 4})
+                    bad = [q["xbrl_error"] for q in hist[:2] if q.get("xbrl_error")]
+                    if bad:              # a filing that didn't read is a failed fetch, not "no funds" (retried later)
+                        raise RuntimeError(bad[0])
+                    break
+                except LookupError:
+                    raise
+                except Exception:
+                    # Dec 2026: after ~200 companies NSE resets the HTTP/2 connection and every later request on
+                    # it fails; a fresh session (new cookies) and a pause bring it back
+                    if attempt == 2:
+                        raise
+                    time.sleep(20 * (attempt + 1))
+                    nse = NSE()
             if not hist:
                 raise LookupError("no filings")
             now, ago = hist[0], (hist[4] if len(hist) > 4 else hist[-1])
@@ -98,9 +113,15 @@ def refresh_detail(limit: int | None = None, pause: float = 1.2, only: set[str] 
                  q1.get("public_non_institutions"), q1.get("quarter") or "-", r["isin"]))
             conn.commit()
             done += 1
+            streak = 0
         except Exception as e:
             failed += 1
+            streak += 1
             log.warning("ownership %s: %s", r["symbol"], e)
+            if streak >= 5:              # NSE is refusing us for now: back off, then start a fresh session
+                log.warning("ownership: %d failures in a row, pausing 5 min", streak)
+                time.sleep(300)
+                nse, streak = NSE(), 0
         if (done + failed) % 100 == 0:
             log.info("ownership: %d done, %d failed of %d", done, failed, len(rows))
         time.sleep(pause)

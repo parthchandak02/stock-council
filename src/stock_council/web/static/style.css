@@ -1032,3 +1032,26 @@ button.addrule .ic{color:var(--focus)}
 @media (max-width:719px){.pc-reset{min-height:44px}}
 .pc-keys b{font-weight:500;color:var(--ink)}
 .pc-reset[hidden]{display:none}
+
+/* Combining screens (9 Dec 2026, Dad: "screen 1 + 2 + 3"): a tick on each screen card adds it to the
+   combination; the rules panel becomes the list of combined screens with All of / Any of. */
+.scrcell{position:relative;display:flex;flex-direction:column;flex:0 1 240px;min-width:0}
+.scrrow{flex:0 1 240px;min-width:0}
+.scrcell .scr,.scrrow .scr{flex:none}   /* the card's 240px basis belongs to the cell (row), not its height */
+.scrcell .scr{padding-right:44px}
+.scrcell .tick{position:absolute;top:0;right:0;bottom:0}
+.scrrow .scr{padding-right:88px}
+.scrrow .tick{position:absolute;top:0;bottom:0;right:44px}
+@media (max-width:960px){.scrcell{flex:none}}
+.tick{width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;flex:none;color:var(--ink)}
+.tick i{width:20px;height:20px;border:1.5px solid var(--line2);border-radius:5px;display:flex;align-items:center;justify-content:center;background:var(--surf)}
+.tick.on i{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+a.tick:hover i{border-color:var(--ink)}
+.combolist{list-style:none;margin:0;padding:4px 0}
+.combolist li{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 16px;border-top:1px solid var(--line)}
+.combolist li:first-child{border-top:0}
+.combolist .cname{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:44px}
+.combolist .cname .ic{color:var(--faint)}
+.combolist .rm{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.combobox .seg a{min-height:32px;display:inline-flex;align-items:center}
+td.passed{white-space:normal;min-width:120px} td.passed .chip{margin:1px 4px 1px 0;font-size:12px}

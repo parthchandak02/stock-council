@@ -886,10 +886,8 @@ def _screen_href(key: str) -> str:
     return f"{B}/screener?{'preset' if kind == 'preset' else 's'}={ident}"
 
 
-def _combo_href(keys: list[str], mode: str) -> str:
-    if len(keys) == 1:
-        return _screen_href(keys[0])
-    return f"{B}/screener?screens={_combo_param(keys)}" + ("&mode=any" if mode == "any" else "")
+def _combo_href(keys: list[str]) -> str:
+    return _screen_href(keys[0]) if len(keys) == 1 else f"{B}/screener?screens={_combo_param(keys)}"
 
 
 def _cols_for(screens: list[dict]) -> list[str]:
@@ -910,14 +908,13 @@ def screener(request: Request):
     before = json.dumps(state, sort_keys=True)
     from ..universe import COMBO_REDIRECTS
     if q.get("preset") in COMBO_REDIRECTS:        # an old combined preset: open it as a combination
-        c, m = COMBO_REDIRECTS[q["preset"]]
-        return RedirectResponse(f"{B}/screener?screens={c}" + ("&mode=any" if m == "any" else ""), status_code=307)
+        return RedirectResponse(f"{B}/screener?screens={COMBO_REDIRECTS[q['preset']]}", status_code=307)
     combo = None
     if q.get("screens") is not None:
-        combo = {"keys": _combo_keys(q["screens"], saved), "mode": "any" if q.get("mode") == "any" else "all"}
+        combo = {"keys": _combo_keys(q["screens"], saved)}
     elif not (q.get("preset") or q.get("s") or q.get("from") or q.getlist("m")) and state["last"] == "combo":
         combo = state.get("combo")
-        combo = combo and {"keys": _combo_keys(_combo_param(combo.get("keys") or []), saved), "mode": combo.get("mode", "all")}
+        combo = combo and {"keys": _combo_keys(_combo_param(combo.get("keys") or []), saved)}
     if combo and len(combo["keys"]) == 1:          # one screen left: that's just the screen
         return RedirectResponse(_screen_href(combo["keys"][0]), status_code=303)
     if combo and len(combo["keys"]) >= 2:
@@ -945,7 +942,7 @@ def screener(request: Request):
         x["last"] = saved_screen_history(conn, x["id"])
     from ..universe import SHOWN_PRESETS
     shown = [p for p in PRESETS if p["id"] in SHOWN_PRESETS or "preset:" + p["id"] == key]
-    ticks = {k: _combo_href([key, k], "all") for k in ["preset:" + p["id"] for p in shown] + ["s:" + x["id"] for x in saved] if k != key}
+    ticks = {k: _combo_href([key, k]) for k in ["preset:" + p["id"] for p in shown] + ["s:" + x["id"] for x in saved] if k != key}
     return tpl.TemplateResponse(request, "screener.html", {"avg_stock": _avg_stock(),
         "rules": rules, "res": res, "cols": cols, "metrics": METRICS, "presets": shown, "edited_keys": list(state["edits"]),
         "saved": saved, "active": active, "edited": edited, "nav": "screener", "ticks": ticks, "ticked": [key],
@@ -954,9 +951,9 @@ def screener(request: Request):
 
 
 def _screener_combo(request, conn, st, saved, state, before, combo):
-    """Several screens at once: each with its own (edited) rules; all of them, or any of them."""
+    """Several screens at once, each with its own (edited) rules: a stock must pass all of them."""
     from ..universe import SHOWN_PRESETS, run_combined
-    keys, mode = combo["keys"], combo["mode"]
+    keys = combo["keys"]
     screens = []
     for k in keys:
         base = _screen_base(k, saved)
@@ -964,24 +961,23 @@ def _screener_combo(request, conn, st, saved, state, before, combo):
         rules = [r for r in rules if r[0] in METRICS and not (isinstance(r[2], str) and r[2][1:] not in METRICS)]
         screens.append({"key": k, "name": base["name"], "rules": rules, "cols": base.get("cols") or [],
                         "href": _screen_href(k), "edited": k in state["edits"],
-                        "drop": _combo_href([x for x in keys if x != k], mode)})
-    state["last"], state["combo"] = "combo", {"keys": keys, "mode": mode}
+                        "drop": _combo_href([x for x in keys if x != k])})
+    state["last"], state["combo"] = "combo", {"keys": keys}
     if json.dumps(state, sort_keys=True) != before:
         save_setting(conn, "screener_state", state)
-    res = run_combined(screens, mode, conn)
+    res = run_combined(screens, conn)
     cols = _cols_for(screens)
     cols = ["price", "from_high"] + [k for k in cols if k not in ("price", "from_high")]
     shown = [p for p in PRESETS if p["id"] in SHOWN_PRESETS or "preset:" + p["id"] in keys]
     all_keys = ["preset:" + p["id"] for p in shown] + ["s:" + x["id"] for x in saved]
-    ticks = {k: _combo_href([x for x in keys if x != k] if k in keys else keys + [k], mode) for k in all_keys}
+    ticks = {k: _combo_href([x for x in keys if x != k] if k in keys else keys + [k]) for k in all_keys}
     for x in saved:
         x["last"] = saved_screen_history(conn, x["id"])
     return tpl.TemplateResponse(request, "screener.html", {"avg_stock": _avg_stock(),
         "rules": [], "res": res, "cols": cols, "metrics": METRICS, "presets": shown, "edited_keys": list(state["edits"]),
         "saved": saved, "active": {"key": "combo", "name": " + ".join(sc["name"] for sc in screens), "kind": "combo", "rules": []},
         "edited": False, "nav": "screener", "ticks": ticks, "ticked": keys,
-        "combo": {"screens": screens, "mode": mode, "param": _combo_param(keys),
-                  "all_href": _combo_href(keys, "all"), "any_href": _combo_href(keys, "any")},
+        "combo": {"screens": screens, "param": _combo_param(keys)},
         "deleted": None, "evening_key": st["schedule"].get("screen")})
 
 
@@ -1206,10 +1202,8 @@ def screener_csv(request: Request):
         state, saved = _screen_state(db()), st.get("screens") or []
         scs = [{"key": k, "name": _screen_base(k, saved)["name"],
                 "rules": state["edits"][k] if k in state["edits"] else _screen_base(k, saved)["rules"]} for k in _combo_keys(q["screens"], saved)]
-        res = run_combined(scs, "any" if q.get("mode") == "any" else "all", db(), limit=5000)
-        for h in res["hits"]:
-            h["matched"] = " + ".join(h["matched"])
-        keys = ["symbol", "name", "sector", "industry", "matched"] + list(METRICS)
+        res = run_combined(scs, db(), limit=5000)
+        keys = ["symbol", "name", "sector", "industry"] + list(METRICS)
     else:
         res = run_rules(rules, db(), limit=5000)
         keys = ["symbol", "name", "sector", "industry"] + list(METRICS)

@@ -41,7 +41,7 @@
       {% if g %}<div class="grp {{ gcls[label] }}">{{ label }} <em>{{ g|length }}</em></div>
       {% for p in g %}{% set s = p.sheet or {} %}{% set v = p.verdict or {} %}
         <a class="prow" href="{{ B }}/stock/{{ run.id }}/{{ p.isin }}">
-          <span class="n">{{ (p.name or p.symbol)|nice }}{% if p.carried_day %} <em class="since" title="Judged on {{ p.carried_day|day }}; nothing big has changed since, so the council wasn't asked again">since {{ (p.carried_day|day)[:3] }}</em>{% endif %}</span>
+          <span class="n"><span class="nt">{{ (p.name or p.symbol)|nice }}</span>{% if p.carried_day %}<em class="since" title="Judged on {{ p.carried_day|day }}; nothing big has changed since, so the council wasn't asked again">since {{ (p.carried_day|day)[:3] }}</em>{% endif %}</span>
           <span class="m"><span class="mono">{{ p.price|inr }}</span>{{ change(s.change_pct) }}{{ dots(p.opinions) }}<span class="hide-s">{{ spark(sparks.get(p.isin), 64, 18) }}</span></span>
           <span class="sc">{{ v.avg_score or '–' }}</span>
         </a>

@@ -31,8 +31,7 @@
   <div class="col">
     {% if combo %}
     <div class="panel combobox">
-      <div class="ph"><h2>Combined</h2>
-        <span class="r seg" role="group" aria-label="Stocks that pass"><a data-noprefetch href="{{ combo.all_href }}" class="{{ 'on' if combo.mode == 'all' }}">All of</a><a data-noprefetch href="{{ combo.any_href }}" class="{{ 'on' if combo.mode == 'any' }}">Any of</a></span></div>
+      <div class="ph"><h2>Combined</h2><span class="r">all must match</span></div>
       <ul class="combolist">
         {% for sc in combo.screens %}<li><a class="cname" href="{{ sc.href }}" title="Open its rules"><b>{{ sc.name }}</b>{% if sc.edited %}<i class="edot" title="Edited"></i>{% endif %}{{ icon('chev', 14) }}</a>
           <span class="chip">{{ res.counts[sc.key] }}</span>
@@ -81,25 +80,24 @@
     {% if res %}
     <form method="post" action="{{ B }}/council" id="pickform" class="panel">
       <div class="ph"><h2>{{ res.hits|length }} match{{ 'es' if res.hits|length != 1 }}</h2>
-        <span class="acts resacts"><a class="btn ghost" href="{{ B }}/screener.csv?{{ ('screens=' ~ combo.param ~ ('&mode=any' if combo.mode == 'any' else '')) if combo else rules_qs(rules) }}">{{ icon('download', 15) }}CSV</a>
+        <span class="acts resacts"><a class="btn ghost" href="{{ B }}/screener.csv?{{ ('screens=' ~ combo.param) if combo else rules_qs(rules) }}">{{ icon('download', 15) }}CSV</a>
         <button class="btn" id="askbtn" disabled>{{ icon('council', 15) }}<span>Ask the council</span></button></span></div>
       {% if res.hits %}
       <div class="tblwrap"><table class="tbl results" id="results">
-        <thead><tr><th class="ck"><label class="ckhit"><input type="checkbox" id="pickall" aria-label="Select all{{ ' (first 10)' if res.hits|length > 10 }}" title="Select all{{ ' (first 10)' if res.hits|length > 10 }}"></label></th><th data-k="name">Stock</th>{% if combo and combo.mode == 'any' %}<th data-k="matched" data-help="Which of the combined screens this stock passed.">Passed</th>{% endif %}<th data-k="spark" data-help="The price over the last 3 months.">3 months</th>
+        <thead><tr><th class="ck"><label class="ckhit"><input type="checkbox" id="pickall" aria-label="Select all{{ ' (first 10)' if res.hits|length > 10 }}" title="Select all{{ ' (first 10)' if res.hits|length > 10 }}"></label></th><th data-k="name">Stock</th><th data-k="spark" data-help="The price over the last 3 months.">3 months</th>
         {% for k in cols %}{% set hp = mhelp.get(k, metrics[k][3]) %}<th data-k="{{ k }}"{% if hp %} data-help="{{ hp }}"{% endif %}>{{ metrics[k][0] }}{% if metrics[k][2] %} <span class="u">{{ metrics[k][2] }}</span>{% endif %}{% if hp %}<button type="button" class="qh" aria-label="What is {{ metrics[k][0] }}?">?</button>{% endif %}</th>{% endfor %}</tr></thead>
         <tbody>
         {% set top = (res.hits|map(attribute='spike_x')|reject('none')|max) if 'spike_x' in cols else 1 %}
         {% for h in res.hits %}
         <tr><td class="ck"><label class="ckhit"><input type="checkbox" name="pick" value="{{ h.isin }}|{{ h.symbol }}" aria-label="Pick {{ h.symbol }}"></label></td>
           <td data-v="{{ (h.name or h.symbol)|nice }}"><a class="co" href="{{ B }}/company/{{ h.isin }}"><b>{{ (h.name or h.symbol)|nice }}</b><span class="faint sym">{{ h.symbol }}{% if h.sector %} · {{ h.sector }}{% endif %}</span></a></td>
-          {% if combo and combo.mode == 'any' %}<td class="passed" data-v="{{ h.matched|length }}">{% for n in h.matched %}<span class="chip">{{ n }}</span>{% endfor %}</td>{% endif %}
           <td class="sp" data-v="{{ (h.spark[-1] / h.spark[0] * 100 - 100)|round(1) if h.spark and h.spark|length > 2 else '' }}">{{ spark(h.spark) }}</td>
           {% for k in cols %}{% set x = h[k] if k in h else none %}<td data-v="{{ x if x is not none and x == x else '' }}" class="{{ 'pos' if k in ('change_1d','ret_1w','ret_1m','ret_1y') and x and x > 0 else 'neg' if k in ('change_1d','ret_1w','ret_1m','ret_1y') and x and x < 0 }}">{% if k == 'spike_x' and x == x and x is not none %}<span class="spikebar"><span class="gauge"><i class="bg-warn" style="width:{{ (x / (top or 1) * 100)|round(0) }}%"></i></span>{{ fmt(k, x) }}</span>{% else %}{{ fmt(k, x) }}{% endif %}</td>{% endfor %}
         </tr>{% endfor %}
         </tbody>
       </table></div>
       <div class="panel-foot"><span class="muted small">Tick up to 10, then Ask the council{% if show_costs() %} (about {{ (avg_stock or 0.06)|usd }} each){% endif %}.</span></div>
-      {% else %}<div class="empty small muted">{% if combo %}No stock passes {{ 'all of these screens' if combo.mode == 'all' else 'any of these screens' }}.{% if combo.mode == 'all' %} Try <a href="{{ combo.any_href }}">Any of</a>.{% endif %}{% else %}Nothing matches every rule. Try loosening one.{% endif %}</div>{% endif %}
+      {% else %}<div class="empty small muted">{% if combo %}No stock passes all of these screens. Take one out, or loosen one of their rules.{% else %}Nothing matches every rule. Try loosening one.{% endif %}</div>{% endif %}
     </form>
     <p class="faint small">Fundamentals: {{ res.fund_count|num }} companies, refreshed on a rolling weekly cycle (newest {{ res.fund_updated|day }}). Prices, volume{{ '' if IS_US else ' and delivery' }}: every trading evening.{% if IS_US %} Yearly figures from SEC 10-K filings where available.{% endif %}</p>
     {% endif %}

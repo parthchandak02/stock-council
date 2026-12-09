@@ -670,42 +670,38 @@ def _mask(df: pd.DataFrame, rules: list) -> tuple[pd.Series, list]:
     return mask, skipped
 
 
-def combine_masks(masks: list[pd.Series], mode: str = "all") -> pd.Series:
-    """Several screens at once (Dec 2026, Dad: "screen 1 + 2 + 3"): "all" = pass every screen, "any" = pass
-    at least one. No screens = nothing passes."""
+def combine_masks(masks: list[pd.Series]) -> pd.Series:
+    """Several screens at once (Dec 2026, Dad: "screen 1 + 2 + 3"): a stock must pass every one, so each
+    screen added narrows the list (Parth, 9 Dec: no "any of", it gives too many). No screens = nothing passes."""
     if not masks:
         return pd.Series(dtype=bool)
     out = masks[0].copy()
     for m in masks[1:]:
-        out = (out & m) if mode == "all" else (out | m)
+        out &= m
     return out
 
 
-def run_combined(screens: list[dict], mode: str = "all", conn=None, limit: int = 200) -> dict:
+def run_combined(screens: list[dict], conn=None, limit: int = 200) -> dict:
     """screens = [{"key", "name", "rules"}, ...] (each with its own edits). Same result shape as run_rules, plus
-    each screen's own count and, per stock, the names of the screens it passed."""
+    each screen's own count."""
     conn = conn or db()
     today, df = table(conn)
-    hits, counts, skipped = combine_frame(df, screens, mode)
+    hits, counts, skipped = combine_frame(df, screens)
     newest = conn.execute("SELECT max(updated), min(updated), count(*) FROM universe").fetchone()
     return {"day": today, "universe": len(df), "hits": hits.head(limit).reset_index().to_dict("records"),
             "skipped": skipped, "counts": counts, "total": len(hits),
             "fund_updated": newest[0], "fund_oldest": newest[1], "fund_count": newest[2]}
 
 
-def combine_frame(df: pd.DataFrame, screens: list[dict], mode: str = "all") -> tuple[pd.DataFrame, dict, list]:
-    """The companies passing the combination (most screens passed first, then biggest), each screen's own
-    count, and rules skipped for missing data."""
+def combine_frame(df: pd.DataFrame, screens: list[dict]) -> tuple[pd.DataFrame, dict, list]:
+    """The companies passing every screen (biggest first), each screen's own count, and rules skipped for
+    missing data."""
     masks, skipped = [], []
     for sc in screens:
         m, sk = _mask(df, sc["rules"])
         masks.append(m)
         skipped += [x for x in sk if x not in skipped]
-    hits = df[combine_masks(masks, mode).reindex(df.index, fill_value=False)].copy()
-    names = [sc["name"] for sc in screens]
-    hits["matched"] = [[n for n, m in zip(names, masks) if m.get(i, False)] for i in hits.index]
-    hits["_n"] = hits["matched"].map(len)
-    hits = hits.sort_values(["_n", "mcap"], ascending=False).drop(columns="_n")
+    hits = df[combine_masks(masks).reindex(df.index, fill_value=False)].sort_values("mcap", ascending=False)
     return hits, {sc["key"]: int(m.sum()) for sc, m in zip(screens, masks)}, skipped
 
 
@@ -726,7 +722,7 @@ def run_rules(rules: list, conn=None, limit: int = 200) -> dict:
 
 # The Screener lists these by default; the others stay usable by link. Screens are combined in the Screener
 # ("Smart money + bottom buying" was a preset until 9 Dec 2026; its link now opens that combination).
-COMBO_REDIRECTS = {"smart-money-trigger": ("smart-money,bottom", "all")}
+COMBO_REDIRECTS = {"smart-money-trigger": "smart-money,bottom"}
 SHOWN_PRESETS = ["volume-shock", "quality", "bottom", "smart-money"]
 
 

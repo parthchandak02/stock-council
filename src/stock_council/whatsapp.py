@@ -17,12 +17,25 @@ EMOJI = {"BUY": "🟢", "SELL": "🔴", "HOLD": "🟡", "NO CONSENSUS": "⚪"}
 WORD = {"BUY": "BUY", "SELL": "SELL", "HOLD": "HOLD", "NO CONSENSUS": "SPLIT"}
 
 
+def stack_lines(fn: dict) -> list[str]:
+    """A stacked evening screen (several screens together, Dec 2026): which screens every stock passed, and which
+    were left out tonight because no stock passed them too."""
+    if not fn.get("stack"):
+        return []
+    used = [x["name"] for x in fn["stack"] if x["key"] in (fn.get("applied") or [])]
+    out = [f"Passed all {len(used)}: " + ", ".join(used) if len(used) > 1 else f"Passed: {used[0]}" if used else ""]
+    if fn.get("skipped"):
+        out.append("Left out tonight (no stock passed them too): " + ", ".join(fn["skipped"]))
+    return [x for x in out if x]
+
+
 def build_message(run: dict, picks: list[dict], site: str = "") -> str:
     from .web.view import nice_name
     day = date.fromisoformat(run["day"]).strftime("%a %-d %b")
     fn = run.get("funnel") or {}
     lines = [f"*Sabha* · {day}" + (f" · {fn['new']} new, {fn['carried']} still on the list" if fn.get("carried") else ""),
-             (f"{len(picks)} stock{'s' if len(picks) != 1 else ''} from \"{fn['screen']}\" ({fn.get('matches', '?')} of {fn.get('companies') or 0:,} companies match)" if fn.get('screen') else f"{len(picks)} stock{'s' if len(picks) != 1 else ''} passed ({run.get('spikes') or fn.get('spikes') or '?'} volume spikes)"), ""]
+             (f"{len(picks)} stock{'s' if len(picks) != 1 else ''} from \"{fn['screen']}\" ({fn.get('matches', '?')} of {fn.get('companies') or 0:,} companies match)" if fn.get('screen') else f"{len(picks)} stock{'s' if len(picks) != 1 else ''} passed ({run.get('spikes') or fn.get('spikes') or '?'} volume spikes)"),
+             *stack_lines(fn), ""]
     for p in picks:
         v = p.get("verdict") or {}
         call = v.get("call") or ("ERROR" if p.get("error") else "-")

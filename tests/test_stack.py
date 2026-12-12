@@ -45,3 +45,14 @@ def test_first_screen_always_applies(monkeypatch):
            "stack": [{"key": k, "name": k.upper(), "rules": [[k, ">", 0]]} for k in "ab"]}
     ran, res, log = daily.stacked_funnel(scr, None)
     assert ran["name"] == "A" and log["applied"] == ["a"] and not res["hits"]
+
+
+def test_whatsapp_lists_applied_and_skipped_screens():
+    from stock_council.whatsapp import build_message
+    fn = {"screen": "Volume shock + Check list", "matches": 4, "companies": 2802,
+          "stack": [{"key": "a", "name": "Volume shock"}, {"key": "b", "name": "Check list"}, {"key": "c", "name": "Smart money"}],
+          "applied": ["a", "b"], "skipped": ["Smart money"]}
+    text = build_message({"id": 1, "day": "2026-12-11", "funnel": fn}, [])
+    assert "Passed all 2: Volume shock, Check list" in text
+    assert "Left out tonight (no stock passed them too): Smart money" in text
+    assert "Passed" not in build_message({"id": 1, "day": "2026-12-11", "funnel": {"screen": "Volume shock"}}, [])

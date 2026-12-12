@@ -63,9 +63,24 @@ def save_setting(conn, key: str, value) -> None:
 
 
 def evening_screen(st: dict) -> dict:
-    """The Screener screen the evening run uses, as it currently reads in the Screener (edits included)."""
-    from .universe import PRESETS
+    """The Screener screen the evening run uses, as it currently reads in the Screener (edits included).
+
+    "combo:a,b,c" (Dec 2026, Parth: stack Dad's screens, as long as at least one stock comes out) = several
+    screens that must all pass, in priority order. "stack" lists them; the evening run drops the last ones while
+    the stack finds nothing (daily.stacked_funnel). "rules" is every screen's rules together."""
     key = (st.get("schedule") or {}).get("screen") or "preset:volume-shock"
+    if key.startswith("combo:"):
+        stack = [_one_screen(st, k) for k in key[6:].split(",") if k]
+        if stack:
+            return {"key": key, "name": " + ".join(x["name"] for x in stack), "stack": stack,
+                    "rules": [r for x in stack for r in x["rules"]], "edited": any(x["edited"] for x in stack),
+                    "link": "screens=" + ",".join(x["key"].partition(":")[2] if x["key"].startswith("preset:") else x["key"] for x in stack)}
+        key = "preset:volume-shock"
+    return _one_screen(st, key)
+
+
+def _one_screen(st: dict, key: str) -> dict:
+    from .universe import PRESETS
     kind, _, ident = key.partition(":")
     base = None
     if kind == "s":
@@ -74,4 +89,5 @@ def evening_screen(st: dict) -> dict:
         key = key if kind == "preset" and any(p["id"] == ident for p in PRESETS) else "preset:" + PRESETS[0]["id"]
         base = next(p for p in PRESETS if "preset:" + p["id"] == key)
     edits = (st.get("screener_state") or {}).get("edits") or {}
-    return {"key": key, "name": base["name"], "rules": edits[key] if key in edits else base["rules"], "edited": key in edits}
+    return {"key": key, "name": base["name"], "rules": edits[key] if key in edits else base["rules"], "edited": key in edits,
+            "link": ("preset=" + key[7:]) if key.startswith("preset:") else ("s=" + key[2:])}

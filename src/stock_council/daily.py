@@ -235,7 +235,6 @@ def run_screen_job(kind: str = "daily", max_stocks: int = 20, require_today: boo
         _run_set(conn, run_id, day=latest, stage="scan")
         # the screen chosen in Settings, run by the same engine as the Screener page
         from .settings import evening_screen
-        from .universe import funnel as screen_funnel
         scr = evening_screen(st)
         # A screen that reads delivery waits for NSE's delivery file (posted after the price file, some nights
         # after 8:15 PM). The timer retries every 15 minutes; after 22:30 it runs with BSE's delivery alone.
@@ -244,10 +243,10 @@ def run_screen_job(kind: str = "daily", max_stocks: int = 20, require_today: boo
                 and market_now().strftime("%H:%M") < "22:30"):
             raise NothingToDo(f"waiting for NSE's delivery file for {latest}")
         _run_set(conn, run_id, stage="filter")
-        res = screen_funnel(scr["rules"], conn)
+        scr, res, stack_log = stacked_funnel(scr, conn)
         keep = ("isin", "symbol", "name", "price", "change_1d", "spike_x", "volume", "mcap", "pe", "roe", "de", "delivery")
         fn = {"screen": scr["name"], "screen_key": scr["key"], "rules": scr["rules"], "companies": res["universe"],
-              "matches": len(res["hits"]), "steps": res["steps"],
+              "matches": len(res["hits"]), "steps": res["steps"], **stack_log,
               "passed": [{k: (None if h.get(k) != h.get(k) else h.get(k)) for k in keep} for h in res["hits"][:50]]}
         _run_set(conn, run_id, stage="council", spikes=len(res["hits"]), funnel=fn)
         rows = [{"isin": h["isin"], "symbol": h["symbol"], "name": h.get("name"),
@@ -268,6 +267,33 @@ def run_screen_job(kind: str = "daily", max_stocks: int = 20, require_today: boo
         _run_set(conn, run_id, status="failed", finished=_now(), error=str(e)[:500])
         raise
     return run_id
+
+
+def stacked_funnel(scr: dict, conn) -> tuple[dict, dict, dict]:
+    """Run the evening screen. A stack of screens (settings "combo:a,b,c", highest priority first) is built up
+    one screen at a time: a screen that would leave no stock is skipped and the next one is tried (Parth, 12 Dec
+    2026: as many of Dad's screens together as possible, as long as at least one stock comes out). The first
+    screen always applies. Returns the screen that actually ran, its funnel, and what to log with the run:
+    every try, and which screens were applied or skipped."""
+    from .universe import funnel as screen_funnel
+    stack = scr.get("stack")
+    if not stack:
+        return scr, screen_funnel(scr["rules"], conn), {}
+    used, tries = [stack[0]], []
+    res = screen_funnel(stack[0]["rules"], conn)
+    tries.append({"screens": [stack[0]["name"]], "matches": len(res["hits"])})
+    for x in stack[1:]:
+        if not res["hits"]:
+            break
+        trial = screen_funnel([r for u in used + [x] for r in u["rules"]], conn)
+        tries.append({"screens": [u["name"] for u in used + [x]], "matches": len(trial["hits"])})
+        if trial["hits"]:
+            used, res = used + [x], trial
+    rules = [r for u in used for r in u["rules"]]
+    ran = {**scr, "name": " + ".join(u["name"] for u in used), "rules": rules}
+    return ran, res, {"stack": [{"key": x["key"], "name": x["name"]} for x in stack],
+                      "applied": [u["key"] for u in used],
+                      "skipped": [x["name"] for x in stack if x not in used], "tries": tries}
 
 
 def run_daily(max_stocks: int = 20, require_today: bool = False) -> int:

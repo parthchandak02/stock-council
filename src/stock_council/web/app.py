@@ -752,7 +752,8 @@ def settings_page(request: Request, saved: str = "", sent: str = ""):
     return tpl.TemplateResponse(request, "settings.html", {
         "st": st, "catalogue": cat, "efforts": EFFORTS, "saved": saved, "sent": sent, "nav": "settings",
         "spend": spend, "key": openrouter_key(), "evening": evening_screen(st),
-        "screen_choices": [("preset:" + p["id"], p["name"]) for p in PRESETS] + [("s:" + x["id"], x["name"]) for x in st.get("screens") or []],
+        "screen_choices": ([(ev["key"], ev["name"])] if (ev := evening_screen(st)).get("stack") else [])
+                          + [("preset:" + p["id"], p["name"]) for p in PRESETS] + [("s:" + x["id"], x["name"]) for x in st.get("screens") or []],
         "addr_status": status, "times": times, "run": _latest_screen(db()),
         "feedback_new": 0 if IS_US else __import__("stock_council.feedback", fromlist=["count_new"]).count_new(),
         "daynames": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]})

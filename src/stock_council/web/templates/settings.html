@@ -20,7 +20,7 @@
     <div class="set">
       <label><span class="t"><b>Run automatically</b><span>Screen, council and {{ 'WhatsApp' if st.whatsapp.enabled else 'the site' }}, once a day</span></span>
         <input type="checkbox" name="sched_on" value="1" {{ 'checked' if sc.enabled }} class="switch"></label>
-      <label><span class="t"><b>Screen to run</b><span>Any screen from the Screener, as it reads there · <a href="{{ B }}/screener?{{ 'preset=' ~ evening.key[7:] if evening.key.startswith('preset:') else 's=' ~ evening.key[2:] }}" style="text-decoration:underline">edit its rules</a></span></span>
+      <label><span class="t"><b>Screen to run</b><span>Any screen from the Screener, as it reads there · <a href="{{ B }}/screener?{{ evening.link }}" style="text-decoration:underline">edit its rules</a></span></span>
         <select name="sched_screen" aria-label="Screen to run each evening">{% for k, n in screen_choices %}<option value="{{ k }}" {{ 'selected' if k == evening.key }}>{{ n }}</option>{% endfor %}</select></label>
       <label><span class="t"><b>Time</b><span>{{ 'New York time (ET)' if IS_US else 'India time (IST)' }}</span></span>
         <select name="sched_time" aria-label="Run time">{% for t in times %}<option {{ 'selected' if t == sc.time }}>{{ t }}</option>{% endfor %}</select></label>
@@ -134,7 +134,7 @@
 {% call fold('How it works', 'how', 'four steps, every evening', 'how') %}
   <ol class="howsteps">
     <li><b>Collect</b><span>{% if IS_US %}Closing price and volume for every US-listed company, plus SEC filings{% else %}Closing price, volume and delivery from NSE and BSE{% endif %}{% if fn.companies %} · {{ fn.companies|num }} companies{% endif %}</span></li>
-    <li><b>Screen</b><span>Runs <a href="{{ B }}/screener?{{ 'preset=' ~ evening.key[7:] if evening.key.startswith('preset:') else 's=' ~ evening.key[2:] }}" style="text-decoration:underline">{{ evening.name }}</a> from the Screener</span></li>
+    <li><b>Screen</b><span>Runs <a href="{{ B }}/screener?{{ evening.link }}" style="text-decoration:underline">{{ evening.name }}</a> from the Screener</span></li>
     <li><b>Check</b><span>The top {{ st.schedule.max_stocks }} get one fact sheet from filings, one news search, and a skeptic's case against, the same for every AI</span></li>
     <li><b>Vote</b><span>{{ st.models|length }} AIs answer the same questions; the votes are counted in code, not by an AI. "Buy in steps" means most buyers said buy in parts</span></li>
   </ol>

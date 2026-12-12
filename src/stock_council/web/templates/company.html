@@ -28,7 +28,7 @@
   <div class="col">
     {{ pchart(c.isin, calls[0].day if calls else '', evening_spike()) }}
     <section class="panel">
-      <div class="ph"><h2>{{ icon('shield', 16) }}Key numbers</h2><span class="r">tick = {{ evening.name }} rule</span></div>
+      <div class="ph"><h2>{{ icon('shield', 16) }}Key numbers</h2><span class="r"{% if evening.stack %} title="{{ evening.name }}"{% endif %}>tick = {{ 'evening screens' if evening.stack else evening.name }} rule</span></div>
       <div class="grid">
         {{ tile('P/E', (m.pe|f1), '', gauge(((m.pe or 0) / 60 * 100), 'good' if m.pe and (lim.pe is not defined or m.pe < lim.pe) else 'warn', (lim.pe / 60 * 100) if lim.pe is defined else None, '0', ('limit ' ~ lim.pe|int) if lim.pe is defined else '60') if m.pe else None) }}
         {{ tile('ROE', (m.roe|f1), '%', gauge(((m.roe or 0) / 40 * 100), 'good' if m.roe and (lim.roe is not defined or m.roe > lim.roe) else 'warn', (lim.roe / 40 * 100) if lim.roe is defined else None, '0', ('limit ' ~ lim.roe|int ~ '%') if lim.roe is defined else '40%') if m.roe is not none else None) }}

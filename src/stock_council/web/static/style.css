@@ -438,6 +438,7 @@ details.ai>summary{padding:10px 16px} details.ai>summary:hover{background:var(--
 /* ---------- settings ---------- */
 .set>*{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
 .set>:last-child{border-bottom:0}
+.set select{max-width:min(260px,52vw)}   /* a long choice (stacked evening screens, Dec 2026) must not squeeze its label into a word column */
 .set .t{display:flex;flex-direction:column;min-width:0}
 .set .t b{font-weight:500}
 .set .t span{font-size:13px;color:var(--mute)}

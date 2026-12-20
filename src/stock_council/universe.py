@@ -55,6 +55,10 @@ METRICS = {
     "ret_1w": ("1-week return", "Price & volume", "%", ""),
     "ret_1m": ("1-month return", "Price & volume", "%", ""),
     "ret_1y": ("1-year return", "Price & volume", "%", ""),
+    "ret_3m": ("3-month return", "Price & volume", "%", ""),
+    "ret_6m": ("6-month return", "Price & volume", "%", ""),
+    "rs_3m": ("Strength vs others, 3 mo", "Price & volume", "", "3-month return ranked against every screened stock: 100 = best"),
+    "rs_6m": ("Strength vs others, 6 mo", "Price & volume", "", "6-month return ranked against every screened stock: 100 = best"),
     "from_high": ("From 52-week high", "Price & volume", "%", "0 = at the high, -20 = 20% below"),
     "vs_200dma": ("Vs 200-day average", "Price & volume", "%", "Above the 200-day average is positive"),
     "spike_x": ("Volume spike", "Price & volume", "×", "1-week average volume ÷ 1-year average"),
@@ -126,6 +130,10 @@ HELP = {
     "ret_1w": "How much the price moved over the last week.",
     "ret_1m": "How much the price moved over the last month.",
     "ret_1y": "How much the price moved over the last year.",
+    "ret_3m": "How much the price moved over the last 3 months.",
+    "ret_6m": "How much the price moved over the last 6 months.",
+    "rs_3m": "How the 3-month price move ranks against every other screened stock, from 0 (worst) to 100 (best). 80 means it beat 80% of them.",
+    "rs_6m": "How the 6-month price move ranks against every other screened stock, from 0 (worst) to 100 (best). 80 means it beat 80% of them. Strong recent winners have tended to keep beating the market for a few months (Dec 2026 backtest).",
     "from_high": "How far the price is below its highest point of the last year. 0 means it is at the high; -20 means 20% below.",
     "vs_200dma": "Price compared with its average over the last 200 trading days. Above 0 means the longer trend is up.",
     "spike_x": "This week's trading compared with a normal week this past year. 3× means three times the usual number of shares changed hands.",
@@ -218,6 +226,11 @@ if IS_US:   # US ownership: no promoter/pledge; insiders, institutions and short
     })
 
 PRESETS = [
+    # Dec 2026 backtest (2011-2026, ~1,550 NSE stocks): the top 20% by 6-month return, in an uptrend and near the
+    # high, beat the average stock by ~2.5% per 60 trading days, in both halves of the period and in down markets.
+    {"id": "trend", "name": "Trend leaders", "desc": "Top 20% over 6 months, rising, near the high",
+     "cols": ["rs_6m", "ret_6m", "vs_200dma", "from_high"],
+     "rules": [["rs_6m", ">", 80], ["vs_200dma", ">", 0], ["vs_50dma", ">", 0], ["from_high", ">", -15], ["mcap", ">", 500]]},
     {"id": "volume-shock", "name": "Volume shock", "desc": "Big volume on solid businesses",
      # delivery (Nov 2026): about half of the bare volume spikes were mostly same-day trading (5-14% delivered);
      # 30%+ keeps ~4 a day over the last 20 sessions, never none
@@ -255,6 +268,9 @@ PRESETS = [
 
 if IS_US:   # the same ideas sized for the US ($ millions), plus US-flavoured ones
     PRESETS = [
+        {"id": "trend", "name": "Trend leaders", "desc": "Top 20% over 6 months, rising, near the high",
+         "cols": ["rs_6m", "ret_6m", "vs_200dma", "from_high"],
+         "rules": [["rs_6m", ">", 80], ["vs_200dma", ">", 0], ["vs_50dma", ">", 0], ["from_high", ">", -15], ["mcap", ">", 1000]]},
         {"id": "volume-shock", "name": "Volume shock", "desc": "Big volume on solid businesses",
          # India's six rules, sized for the US: weekly volume spikes are smaller in big US stocks, so 2.5x
          # finds about as many a day (9 on average over 20 days to 25 Nov 2026, never none) as 6x does in India.
@@ -451,7 +467,7 @@ def price_metrics(conn) -> tuple[str, pd.DataFrame]:
     from .config import DATA_DIR, MARKET
     day = conn.execute("SELECT max(date) FROM daily").fetchone()[0]
     rows = conn.execute("SELECT count(*) FROM daily WHERE date=?", (day,)).fetchone()[0]
-    latest = f"{day}-{rows}-v5"  # prices still arriving for the day -> a new key, never a frozen half-day
+    latest = f"{day}-{rows}-v6"  # prices still arriving for the day -> a new key, never a frozen half-day
     if IS_US:                    # FINRA's file lands after our prices: its arrival is a new key too
         from .offex import latest_day
         latest += "-" + (latest_day(conn) or "none")
@@ -535,7 +551,7 @@ def _price_metrics(conn) -> tuple[str, pd.DataFrame]:
     out = pd.DataFrame({
         "price": close.iloc[-1],
         "change_1d": (last["close"] / last["prev"] - 1) * 100,
-        "ret_1w": ret(5), "ret_1m": ret(21), "ret_1y": ret(len(close) - 1),
+        "ret_1w": ret(5), "ret_1m": ret(21), "ret_3m": ret(63), "ret_6m": ret(126), "ret_1y": ret(len(close) - 1),
         # 52-week high = highest intraday high of the last 250 sessions (Screener / Chartink definition; Dec 2026,
         # was the highest close before)
         "from_high": (close.iloc[-1] / high.tail(250).max() - 1) * 100,
@@ -581,6 +597,8 @@ def table(conn) -> tuple[str, pd.DataFrame]:
     today, pm = price_metrics(conn)
     u = pd.read_sql_query("SELECT * FROM universe WHERE error IS NULL", conn).set_index("isin")
     df = u.join(pm, how="inner")
+    for n in ("3m", "6m"):   # Dec 2026 backtest: relative strength was the steadiest signal over 16 years in India
+        df[f"rs_{n}"] = df[f"ret_{n}"].rank(pct=True) * 100
     if IS_US:
         return today, _owner_changes(conn, _valuation(df))
     try:
@@ -723,7 +741,7 @@ def run_rules(rules: list, conn=None, limit: int = 200) -> dict:
 # The Screener lists these by default; the others stay usable by link. Screens are combined in the Screener
 # ("Smart money + bottom buying" was a preset until 9 Dec 2026; its link now opens that combination).
 COMBO_REDIRECTS = {"smart-money-trigger": "smart-money,bottom"}
-SHOWN_PRESETS = ["volume-shock", "quality", "bottom", "smart-money"]
+SHOWN_PRESETS = ["trend", "volume-shock", "quality", "bottom", "smart-money", "cash"]
 
 
 def rule_label(key: str, op: str, val) -> str:

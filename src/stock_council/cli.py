@@ -16,6 +16,7 @@ import argparse
 import json
 import logging
 import os
+from pathlib import Path
 
 
 def send_run_email(run_id: int) -> None:
@@ -115,6 +116,7 @@ def main() -> None:
     uv = sub.add_parser("universe", help="refresh Screener fundamentals (oldest first)")
     uv.add_argument("--limit", type=int, default=None)
     uv.add_argument("--max-age", type=int, default=7, help="re-fetch anything older than this many days (0 = all)")
+    uv.add_argument("--only", metavar="FILE", help="refresh just the symbols in this file (one a line)")
     ow = sub.add_parser("ownership", help="refresh promoter/fund/pledge data (bulk, then per-company detail)")
     ow.add_argument("--limit", type=int, default=None)
     rt = sub.add_parser("retry", help="re-run failed stocks of a run")
@@ -190,7 +192,8 @@ def main() -> None:
         print("upkeep", after_screen())
     elif a.cmd == "universe":
         from .universe import refresh
-        print(refresh(limit=a.limit, max_age_days=a.max_age))
+        only = Path(a.only).read_text().split() if a.only else None
+        print(refresh(limit=a.limit, max_age_days=a.max_age, only=only))
     elif a.cmd == "ownership":
         from .ownership import refresh_bulk, refresh_detail
         print(refresh_bulk())

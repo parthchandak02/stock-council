@@ -388,9 +388,9 @@ def fill_yearly_from_cache(conn=None) -> int:
 
 
 def refresh(limit: int | None = None, max_age_days: int = 7, force: list[str] | None = None,
-            pause: float = 0.6) -> dict:
+            pause: float = 0.6, only: list[str] | None = None) -> dict:
     """Fetch fundamentals for companies that are missing, failed (retried after a day) or older than
-    max_age_days; `force` = ISINs to refresh now (e.g. results just out).
+    max_age_days; `force` = ISINs to refresh now (e.g. results just out); `only` = these symbols now, no others.
 
     One at a time with a short pause: Yahoo answers a burst with empty data, which must not be
     mistaken for "this company has no financials". Several empties in a row -> long pause."""
@@ -408,7 +408,7 @@ def refresh(limit: int | None = None, max_age_days: int = 7, force: list[str] | 
         age = (today - date.fromisoformat(upd)).days
         return age >= (1 if err else max_age_days)
 
-    todo = cands[[due(i) for i in cands["isin"]]]
+    todo = cands[cands["symbol"].isin(only)] if only else cands[[due(i) for i in cands["isin"]]]
     todo = todo.assign(_age=[(have.get(i) or ("0000-00-00",))[0] for i in todo["isin"]]).sort_values("_age")
     if limit:
         todo = todo.head(limit)
@@ -438,6 +438,14 @@ def refresh(limit: int | None = None, max_age_days: int = 7, force: list[str] | 
             except Exception as e:
                 err = str(e)[:200]
                 time.sleep(10 * (attempt + 1))
+        had = have.get(c["isin"])
+        if not f and had and not had[1]:
+            # Yahoo refusing us (26 Dec 2026: 12 of 12 failed in a test) must not blank good numbers. The row
+            # keeps its old date, so it is first in line next time.
+            stats["failed"] += 1
+            stats["kept"] = stats.get("kept", 0) + 1
+            time.sleep(pause)
+            continue
         with _db_lock:
             conn.execute(f"INSERT OR REPLACE INTO universe ({','.join(COLS)}) VALUES ({','.join('?' * len(COLS))})",
                          _row(c, f, None if f else err))

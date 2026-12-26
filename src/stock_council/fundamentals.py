@@ -4,7 +4,8 @@ Checked against Screener for Hi-Tech Pipes (Nov 2026): ROE 5.88%, P/E 21.1, D/E 
 Definitions (Screener's, as far as they are public):
   ROE   = last FY net profit / average of opening and closing equity
   ROCE  = last FY EBIT / average capital employed (equity + debt)
-  P/E   = market cap / trailing-12-month net profit (last 4 quarters)
+  P/E   = market cap / trailing-12-month net profit (last 4 quarters; if Yahoo lacks one, its own 12-month
+          figure; failing that, the last full year)
   D/E   = total debt / equity from the latest balance sheet (half-yearly if available)
 All money values are in ₹ crore.
 """
@@ -86,6 +87,19 @@ def statements_in_home_currency(inc: pd.DataFrame, info: dict, fx: float) -> boo
     return 0.5 < ratio / fx < 2
 
 
+def summary_ttm_profit(info: dict, fx: float, last_fy: float | None) -> float | None:
+    """Last 12 months' profit from Yahoo's summary, for when it doesn't list four quarters (HDFC Bank, Dec 2026:
+    P/E 18.8 on last year's profit, 16.6 on the last 12 months). None when it adds nothing newer than the last
+    full year, or is so far from that year (other sign, or 3x apart) that it is more likely a Yahoo mistake."""
+    ni, quarter, year = (info.get(k) for k in ("netIncomeToCommon", "mostRecentQuarter", "lastFiscalYearEnd"))
+    if not ni or not quarter or not year or quarter <= year:
+        return None
+    ttm = float(ni) * fx / CR
+    if last_fy and not 1 / 3 <= ttm / last_fy <= 3:
+        return None
+    return ttm
+
+
 def fetch(yahoo_symbol: str, price: float | None = None, with_sector: bool = False) -> dict:
     t = yf.Ticker(yahoo_symbol)
     inc, bs, cf = t.income_stmt, t.balance_sheet, t.cashflow
@@ -104,6 +118,7 @@ def fetch(yahoo_symbol: str, price: float | None = None, with_sector: bool = Fal
     fx = fx_rate(fin_ccy)
     if fx is None:
         raise LookupError(f"no exchange rate for {fin_ccy} ({yahoo_symbol})")
+    summary_fx = fx          # the summary really is in the labelled currency, even when the statements aren't
     if fx != 1 and statements_in_home_currency(inc, info, fx):
         fx = 1.0
     if fx != 1:
@@ -171,6 +186,8 @@ def fetch(yahoo_symbol: str, price: float | None = None, with_sector: bool = Fal
             ttm_pat = sum(qp)
         if len(qs) == 4 and None not in qs:
             ttm_sales = sum(qs)
+    if ttm_pat is None:
+        ttm_pat = summary_ttm_profit(info, summary_fx, at(pat, 0))
     ttm_pat = ttm_pat if ttm_pat is not None else at(pat, 0)
     latest_eq, latest_debt, bs_date = at(eq, 0), at(debt, 0), years[0]
     if qb is not None and not qb.empty:

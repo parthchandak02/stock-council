@@ -1,0 +1,108 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, flag, verdict, change, spark, fold %}
+{% block title %}{{ res.title or s.query }} · Sabha{% endblock %}
+{% macro num(label, v, cls='') %}<span class="inum"><span>{{ label }}</span><b class="{{ cls }}">{{ v }}</b></span>{% endmacro %}
+{% macro pct(x, d=1) %}{{ '–' if x is none else ('%.' ~ d ~ 'f')|format(x) ~ '%' }}{% endmacro %}
+{% macro ret(label, x) %}{{ num(label, '–' if x is none else '%+.1f%%'|format(x), '' if x is none else 'pos' if x > 0 else 'neg') }}{% endmacro %}
+{% macro tick(x, one=False) %}<label class="ckhit"><input type="checkbox" name="pick" value="{{ x.isin }}"{{ ' checked' if one }} aria-label="Pick {{ x.symbol }}"></label>{% endmacro %}
+{% macro past(x) %}{% if x.call %}<a class="ipast" href="{{ B }}/stock/{{ x.call.run_id }}/{{ x.isin }}">{{ verdict(x.call.verdict) }}<span>council, {{ x.call.day|day }}</span></a>{% endif %}{% endmacro %}
+{% block main %}
+{% set both = s.markets == 'in,us' %}{% set one = res.how == 'company' or res.how == 'fund' %}
+<div id="live" {% if s.status == 'running' %}data-poll="1"{% endif %} style="display:flex;flex-direction:column;gap:inherit">
+<a class="back" href="{{ B }}/idea">{{ icon('back', 16) }}Ideas</a>
+<div class="pagehead"><div><h1>{{ (res.title or s.query)|nice }}</h1>
+  <p>{% if not one and res.title and res.title|lower != s.query|lower %}“{{ s.query }}” · {% endif %}{{ M.name }} · {{ s.updated|day }}</p></div>
+  {% if both %}<div class="seg" role="group" aria-label="Market"><a href="/idea/{{ s.id }}" class="{{ 'on' if not IS_US }}">{{ flag('in') }} India</a><a href="/us/idea/{{ s.id }}" class="{{ 'on' if IS_US }}">{{ flag('us') }} US</a></div>{% endif %}
+</div>
+
+{% if s.status == 'running' %}
+<section class="panel checksteps"><ol>
+  {% set order = ['read', 'names', 'check', 'funds'] %}{% set at = order.index(s.stage) if s.stage in order else 0 %}
+  {% for t, d in [('Find names', 'Stocks and ETFs that fit the idea'), ('Check them', 'Against today\'s ' ~ M.exchanges ~ ' list, and a second look at each reason'), ('Read the numbers', 'Fees, size, returns and your screens')] %}
+  {% set me = loop.index %}{% set st = 'done' if at > me else 'now' if at == me or (me == 1 and at == 0) else 'todo' %}
+  <li class="st-{{ st }}"><span class="dot">{% if st == 'done' %}{{ icon('check', 14) }}{% elif st == 'now' %}{{ icon('spin', 14, 'spin') }}{% else %}{{ me }}{% endif %}</span><span class="txt"><b>{{ t }}</b><span>{{ d }}</span></span></li>
+  {% endfor %}
+</ol></section>
+
+{% elif s.status == 'failed' %}
+<div class="note bad">{{ icon('alert', 16) }}<span>The study stopped: {{ (s.error or 'unknown error')[:200] }}</span></div>
+<form method="post" action="{{ B }}/idea/{{ s.id }}/again"><button class="btn">{{ icon('undo', 16) }}Try again</button></form>
+
+{% else %}
+{% if res.note %}<div class="note">{{ icon('info', 16) }}<span>{{ res.note }}</span></div>{% endif %}
+{% if res.limits %}<div class="ilimits">{% for l in res.limits %}<span class="tag">{{ l }}</span>{% endfor %}</div>{% endif %}
+{% if res.also %}<div class="note">{{ icon('info', 16) }}<span>{{ res.also.symbol }} is also {{ 'the ticker of an ETF' if res.also.fund else 'a company, ' ~ res.also.name|nice }}.
+  <a class="ulink" href="{{ B }}/{{ 'fund/' ~ res.also.symbol if res.also.fund else 'company/' ~ res.also.isin }}">Open it</a></span></div>{% endif %}
+
+<form method="post" action="{{ B }}/idea/{{ s.id }}/check" id="ideapicks" data-each="{{ '%.3f'|format(avg) }}" data-cap="{{ cap }}">
+
+{% set fundpanel %}
+{% if funds %}
+<section class="panel">
+  <div class="ph"><h2>{{ icon('chart', 16) }}ETFs</h2><span class="r">{{ funds|length }}{% if res.more_funds %} of {{ funds|length + res.more_funds }}, most traded{% endif %}</span></div>
+  <div class="ilist">{% for x in funds %}
+    <div class="irow{{ ' more' if loop.index > 8 }}">{{ tick(x, one) }}
+      <div class="ib">
+        <div class="it"><a href="{{ B }}/fund/{{ x.symbol }}"><b>{{ x.name }}</b></a>{% if x.special %}<span class="chip warn">Leveraged or income</span>{% endif %}{{ past(x) }}</div>
+        <p class="iw"><span class="mono">{{ x.symbol }}</span>{% if x.why %} · {{ x.why }}{% elif x.index %} · {{ x.index }}{% endif %}</p>
+        <div class="inums">{{ num('Fee', pct(x.fee, 2)) }}{{ num('Size', x.size|mcap) }}{{ ret('1 year', x.ret_1y) }}{{ ret('3 yr, a year', x.ret_3y) }}{{ num('Traded a day', '–' if x.traded_20d is none or x.traded_20d is not defined else M.cur ~ '{:,.1f}'.format(x.traded_20d) ~ ' ' ~ M.unit_label) }}{% if not IS_US %}{{ num('Price vs NAV', '–' if x.premium is none else (x.premium|sgn) ~ '%') }}{% endif %}</div>
+        {% if x.holdings %}<details class="ifold"><summary>Top holdings · {{ x.holdings|sum(attribute='pct')|round|int }}% in {{ x.holdings|length }}{{ icon('chevdown', 14, 'tw') }}</summary>
+          <ul>{% for h in x.holdings %}<li><span>{{ h.name|nice }}</span><b>{{ h.pct }}%</b></li>{% endfor %}</ul></details>{% endif %}
+      </div></div>
+  {% endfor %}</div>
+  {% if funds|length > 8 %}<button type="button" class="ishow">Show all {{ funds|length }}{{ icon('chevdown', 14) }}</button>{% endif %}
+</section>
+{% elif res.funds_first or res.how == 'sector' or res.how == 'ai' %}
+<section class="panel"><div class="pb inone"><b>No matching ETF {{ 'in the US' if IS_US else 'in India' }}</b>
+  <span class="muted small">{% if res.searched.funds %}Looked through all {{ res.searched.funds|num }} ETFs listed on {{ 'US exchanges' if IS_US else 'NSE' }}.{% else %}The ETF list didn't load, so ETFs weren't checked.{% endif %}</span></div></section>
+{% endif %}
+{% endset %}
+
+{% set stockpanel %}
+{% if stocks %}
+<section class="panel">
+  <div class="ph"><h2>{{ icon('scale', 16) }}{{ 'The company' if one else 'Stocks' }}</h2><span class="r">{% if not one %}{{ stocks|length }}{% if res.more_stocks %} of {{ stocks|length + res.more_stocks }}{% endif %}, largest first{% endif %}</span></div>
+  <div class="ilist">{% for x in stocks %}
+    <div class="irow{{ ' more' if loop.index > 12 }}">{{ tick(x, one) }}
+      <div class="ib">
+        <div class="it"><a href="{{ B }}/company/{{ x.isin }}"><b>{{ x.name|nice }}</b></a>{{ past(x) }}</div>
+        <p class="iw"><span class="mono">{{ x.symbol }}</span>{% if x.why %} · {{ x.why }}{% endif %}{% if x.held %}. {{ x.held }}{% endif %}{% if x.src in ('ai', 'name') %} <span class="chip none" title="An AI gave this reason">AI</span>{% endif %}</p>
+        <div class="inums">{{ num('Price', x.m.price|inr if x.m.price is not none else '–') }}{{ num('Market cap', x.m.mcap|mcap) }}{{ num('P/E', x.m.pe|f1 or '–') }}{{ num('ROE', pct(x.m.roe)) }}{{ num('Debt / equity', x.m.de|f2 or '–') }}{{ ret('1 year', x.m.ret_1y) }}</div>
+        {% if x.checks is none %}<p class="faint small">No company numbers yet, so no screens were checked.</p>
+        {% else %}<details class="ifold"><summary>Passes {{ x.passed }} of {{ x.checks|length }} screens{{ icon('chevdown', 14, 'tw') }}</summary>
+          <ul class="iscr">{% for c in x.checks %}<li><span class="{{ 'good' if c.ok else 'faint' if c.ok is none else 'bad' }}">{{ icon('check' if c.ok else 'info' if c.ok is none else 'x', 14) }}</span><span><b>{{ c.name }}</b>{% if c.fails %}<span class="muted">{% for f in c.fails %}{{ f.rule }}: is {{ f.is }}{{ '; ' if not loop.last }}{% endfor %}</span>{% elif c.blank %}<span class="muted">Not known: {{ c.blank|join('; ') }}</span>{% endif %}</span></li>{% endfor %}</ul></details>{% endif %}
+      </div></div>
+  {% endfor %}</div>
+  {% if stocks|length > 12 %}<button type="button" class="ishow">Show all {{ stocks|length }}{{ icon('chevdown', 14) }}</button>{% endif %}
+</section>
+{% elif not one %}
+<section class="panel"><div class="pb inone"><b>No matching stock {{ 'in the US' if IS_US else 'in India' }}</b></div></section>
+{% endif %}
+{% endset %}
+
+{% if res.funds_first %}{{ fundpanel }}{{ stockpanel }}{% else %}{{ stockpanel }}{{ fundpanel }}{% endif %}
+
+{% if stocks or funds %}
+<div class="askbar" id="askbar"><span id="asknote">Tick up to {{ cap }} for the AI council</span><button class="btn" id="askideas" disabled>{{ icon('council', 16) }}<span>Ask the council</span></button></div>
+{% endif %}
+</form>
+
+{% if runs %}
+<section class="panel"><div class="ph"><h2>{{ icon('council', 16) }}Council runs from this study</h2></div>
+  <div class="hlist">{% for r in runs %}<a class="hrow" href="{{ B }}/run/{{ r.id }}"><span class="nm"><b>{{ r.n }} name{{ 's' if r.n != 1 }}</b><span>{{ r.day|day }}</span></span><span class="tally">{{ r.status }}</span>{{ icon('chev', 16, 'chev') }}</a>{% endfor %}</div></section>
+{% endif %}
+
+{% if not IS_US and s.markets == 'in' and not one or IS_US and s.markets == 'us' and not one %}
+<form method="post" action="/idea"><input type="hidden" name="q" value="{{ s.query }}"><input type="hidden" name="m" value="{{ 'in' if IS_US else 'us' }}"><button class="btn ghost">{{ flag('in' if IS_US else 'us') }}Study this in {{ 'India' if IS_US else 'the US' }}</button></form>
+{% endif %}
+
+{% set nout = res.left_out|length + res.not_found|length %}
+{% if nout %}{% call fold('Not included', 'x', nout ~ ' name' ~ ('s' if nout != 1)) %}
+  <ul class="iout">{% for n in res.left_out + res.not_found %}<li><b>{{ (n.name or n.symbol)|nice }}</b>{% if n.symbol and n.name %} <span class="mono faint">{{ n.symbol }}</span>{% endif %}<span class="muted">{{ n.why }}</span></li>{% endfor %}</ul>
+{% endcall %}{% endif %}
+
+<p class="faint small">{% if stocks %}Prices of {{ day|day }}. {% endif %}{% if funds and funds[0].day %}ETF prices of {{ funds[0].day|day }}, returns without dividends. {% endif %}{% if res.how == 'ai' %}Names and reasons marked AI come from an AI and can be wrong; tickers and numbers are from our own data. {% endif %}{% if s.cost_usd %}This look-up cost {{ s.cost_usd|usd }}.{% endif %}</p>
+<form method="post" action="{{ B }}/idea/{{ s.id }}/again"><button class="btn ghost sm">{{ icon('undo', 15) }}Look again</button></form>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/live.js?v={{ BUILD }}"></script><script src="/static/idea.js?v={{ BUILD }}"></script>{% endblock %}

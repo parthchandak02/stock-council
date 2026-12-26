@@ -18,6 +18,9 @@
     "/us/settings",
     "/us/run/3",
     "/us/stock/2/NVDA",
+    "/idea",
+    "/us/idea",
+    "/us/fund/CIBR",
     "/feedback"
   ],
   "flows": [
@@ -319,6 +322,36 @@
         },
         {
           "wait": 800
+        }
+      ]
+    },
+    {
+      "name": "A sector can be studied, and ticking names shows the cost",
+      "viewport": "390x844",
+      "steps": [
+        {
+          "goto": "/idea"
+        },
+        {
+          "click": ".ichip:has-text('Defence')"
+        },
+        {
+          "wait": 15000
+        },
+        {
+          "expectText": {
+            "selector": "h1",
+            "text": "Defence"
+          }
+        },
+        {
+          "click": ".irow:first-child .ckhit"
+        },
+        {
+          "expectText": {
+            "selector": "#asknote",
+            "text": "1 chosen"
+          }
         }
       ]
     }

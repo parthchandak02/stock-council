@@ -78,6 +78,24 @@ SYSTEM = SYSTEM.replace("a {where}", "a US" if IS_US else "an Indian").replace(
     "{context}", "US market context, $ and $ millions; SEC filings." if IS_US else "Indian context, ₹ and crore.").replace(
     "{cur}", "$" if IS_US else "₹")
 
+# Funds (Dec 2026): an ETF has no profit, debt or promoters of its own, so it gets its own questions.
+FUND_PROMPT = """Answer in max 10 lines, pointwise and short, and judge this ETF as a long-term holding:
+1. What it holds: how closely the index and the largest holdings match the theme, and whether a few names dominate.
+2. Cost: the yearly fee, and whether it is high for this kind of fund.
+3. Size and trading: fund size and money traded a day; is it easy to buy and sell at a fair price?
+4. Price against NAV, where given: is the buyer paying more than the holdings are worth?
+5. Returns: 1, 3 and 5 years, and how far it is from its high.
+6. Trend: price against the 50-day and 200-day averages.
+7. Outlook for the theme over the next 3 to 5 years, and what could go wrong.
+8. Final score: marks out of 10.
+9. Recommendation: Buy / Sell / Hold / Stepwise Buy / Stepwise Sell with risk parameters."""
+
+FUND_SYSTEM = SYSTEM.replace("a US listed company" if IS_US else "an Indian listed company",
+                             "an ETF listed in " + ("the US" if IS_US else "India")).replace(
+    "computed from official NSE/BSE data and company filings", "built from exchange prices and the fund's published data").replace(
+    "industry position, moat and technology impact.",
+    "the fund's theme. This is a fund: never ask for its P/E, ROE, debt or promoter holding, and never mark it down for not having them.")
+
 VOTE_GROUP = {"buy": "BUY", "stepwise buy": "BUY", "hold": "HOLD", "stepwise sell": "SELL", "sell": "SELL"}
 # How a result reads on the site and in WhatsApp. A buy where most of the buyers said "Stepwise Buy" is a
 # cautious buy-in-parts, not a plain buy, and says so (Nov 2026: every evening buy so far was stepwise).
@@ -133,12 +151,17 @@ def _chat(model: str, messages: list[dict], *, json_mode=False, plugins=None, ma
     raise RuntimeError(f"{model}: {last}")
 
 
-def news_digest(name: str, symbol: str, ctx: dict | None = None) -> dict:
+def news_digest(name: str, symbol: str, ctx: dict | None = None, fund: bool = False) -> dict:
     where = f"(ticker {symbol}), a US listed company" if IS_US else f"(NSE: {symbol}), an Indian listed company"
     prompt = (f"Find the most important news from the last 6 months about {name} {where}: "
               "quarterly results, order wins, capacity expansion, management commentary, fund raising, promoter actions, "
               "regulatory issues, and any reason for unusual trading volume in the last week. "
               "Reply with up to 10 dated bullet points, newest first, each with its source site. Facts only, no opinion.")
+    if fund:
+        prompt = (f"Find the most important news from the last 6 months about the ETF {name} (ticker {symbol}, listed in "
+                  f"{'the US' if IS_US else 'India'}) and the theme it invests in: money flowing in or out, fee or index changes, "
+                  "results and outlook of its largest holdings, demand, regulation, and risks for the theme. "
+                  "Reply with up to 10 dated bullet points, newest first, each with its source site. Facts only, no opinion.")
     cost, tokens = 0.0, [0, 0]
     # A thinking model can spend its whole budget thinking and return no text (ZTO, 26 Nov 2026):
     # light thinking first, then once more with thinking off, and say so if there is still nothing.
@@ -174,7 +197,7 @@ def _parse(text: str) -> dict:
     return d
 
 
-def skeptic(sheet_md: str, news: str, ctx: dict | None = None) -> dict:
+def skeptic(sheet_md: str, news: str, ctx: dict | None = None, fund: bool = False) -> dict:
     """The strongest honest case against buying, from the sheet and news only. Never fails the run."""
     prompt = ("You are the skeptic on an investment council. Your only job is to make the strongest honest case "
               "AGAINST buying this stock now, so the voters hear it before they decide.\n"
@@ -184,6 +207,12 @@ def skeptic(sheet_md: str, news: str, ctx: dict | None = None) -> dict:
               "and anything in the news that could go wrong.\n"
               "Reply with 3 to 6 short bullet points, most serious first. No recommendation, no score, no case for.\n\n"
               f"=== FACT SHEET ===\n{sheet_md}\n\n=== NEWS DIGEST ===\n{news}")
+    if fund:
+        prompt = prompt.replace("this stock now", "this ETF now").replace(
+            "why volume jumped and whether it was real buying (delivery or off-exchange share), "
+            "price falling on the volume, valuation against growth, debt and cash flow, owners selling, pledges, ",
+            "the fee, a few holdings dominating, small size or thin trading, price above NAV, buying after a big run, "
+            "how closely it really follows the theme, ")
     t0 = time.time()
     try:
         data = _chat(SKEPTIC_MODEL, [{"role": "user", "content": prompt}], max_tokens=4000,
@@ -196,11 +225,12 @@ def skeptic(sheet_md: str, news: str, ctx: dict | None = None) -> dict:
         return {"text": "", "model": SKEPTIC_MODEL, "error": str(e)[:300]}
 
 
-def ask_member(member: dict, prompt: str, sheet_md: str, news: str, ctx: dict | None = None, against: str = "") -> dict:
+def ask_member(member: dict, prompt: str, sheet_md: str, news: str, ctx: dict | None = None, against: str = "",
+               fund: bool = False) -> dict:
     t0 = time.time()
     case = (f"\n\n=== THE CASE AGAINST (from the council's skeptic; deliberately one-sided. Weigh each point "
             f"against the fact sheet: accept what holds, reject what doesn't, and say which in your lines) ===\n{against}") if against else ""
-    msgs = [{"role": "system", "content": SYSTEM},
+    msgs = [{"role": "system", "content": FUND_SYSTEM if fund else SYSTEM},
             {"role": "user", "content": f"{prompt}\n\n=== FACT SHEET ===\n{sheet_md}\n\n=== NEWS DIGEST ===\n{news}{case}"}]
     out = {"name": member["name"], "model": member["model"], "effort": member.get("effort") or "medium"}
     try:
@@ -249,13 +279,16 @@ def run(sheet: dict, sheet_md: str, prompt: str = DEFAULT_PROMPT, members=COUNCI
     """All members answer at the same time; on_opinion(list_so_far) fires as each one lands."""
     ctx = {**(ctx or {}), "isin": (ctx or {}).get("isin") or sheet.get("isin"),
            "symbol": sheet.get("nse_symbol") or sheet.get("bse_symbol")}
-    news = news_digest(sheet["name"], sheet.get("nse_symbol") or sheet.get("bse_symbol"), ctx=ctx)
-    news["against"] = skeptic(sheet_md, news["text"], ctx=ctx)
+    fund = sheet.get("kind") == "fund"
+    if fund:
+        prompt = FUND_PROMPT
+    news = news_digest(sheet["name"], sheet.get("nse_symbol") or sheet.get("bse_symbol"), ctx=ctx, fund=fund)
+    news["against"] = skeptic(sheet_md, news["text"], ctx=ctx, fund=fund)
     if on_news:
         on_news(news)
     slots: list[dict] = [{"name": m["name"], "model": m["model"], "pending": True} for m in members]
     with cf.ThreadPoolExecutor(max_workers=len(members)) as ex:
-        futs = {ex.submit(ask_member, m, prompt, sheet_md, news["text"], ctx, news["against"].get("text") or ""): i
+        futs = {ex.submit(ask_member, m, prompt, sheet_md, news["text"], ctx, news["against"].get("text") or "", fund): i
                 for i, m in enumerate(members)}
         for fut in cf.as_completed(futs):
             slots[futs[fut]] = fut.result()

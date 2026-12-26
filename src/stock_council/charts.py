@@ -116,6 +116,10 @@ def _symbols(conn, isin: str) -> list[str]:
     a short NSE history on Yahoo (Black Rose: NSE from Aug 2026, BSE for decades)."""
     row = conn.execute("SELECT max(date) d FROM daily WHERE isin=?", (isin,)).fetchone()
     if not row or not row["d"]:
+        if IS_US:                       # US ETFs aren't in our daily files (companies only): Yahoo has them
+            from .funds import get
+            f = get(conn, isin)
+            return [f["symbol"].replace(".", "-")] if f else []
         return []
     from .screen import identity
     ident = identity(conn, isin, row["d"])

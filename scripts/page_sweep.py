@@ -19,6 +19,11 @@ urls += [f"/stock/{r}/{i}" for r, i in db.execute("select run_id, isin from pick
 urls += [f"/screener?preset={p['id']}" for p in universe.PRESETS]
 ids = [p["id"] for p in universe.PRESETS]   # combinations: two, three and all screens, and the CSV
 urls += [f"/screener{x}?screens={','.join(c)}" for c in (ids[:2], ids[-3:], ids) for x in ("", ".csv")]
+urls += ["/idea", "/idea?q=gold", "/idea/nope"]
+try:
+    urls += [f"/idea/{i}" for (i,) in db.execute("select id from ideas")]
+except sqlite3.OperationalError:            # no study made yet in this copy
+    pass
 urls += [u for (i,) in db.execute("select distinct isin from picks") for u in (f"/company/{i}", f"/company/{i}/results", f"/chart/{i}?span=1y")]
 urls += [f"/screener?m={k}&o=>&v=1&from=preset:volume-shock" for k in universe.METRICS]
 bad = [(u, s) for u in urls if (s := c.get(u).status_code) >= 500]

@@ -1,0 +1,20 @@
+{# One ETF's facts (x): used on its own page and on a council result. #}
+{% from "_ui.html" import icon %}
+{% macro tile(label, v, sub='') %}<div><div class="lab"><span>{{ label }}</span></div><div class="val">{{ v }}{% if sub %}<small>{{ sub }}</small>{% endif %}</div></div>{% endmacro %}
+{% macro p(v, d=1, sign=False) %}{{ '–' if v is none else (('%+.' if sign else '%.') ~ d ~ 'f')|format(v) ~ '%' }}{% endmacro %}
+<section class="panel">
+  <div class="ph"><h2>{{ icon('shield', 16) }}The fund</h2><span class="r">prices of {{ x.day|day }}</span></div>
+  <div class="grid">
+    {{ tile('Yearly fee', p(x.fee, 2)) }}{{ tile('Fund size', x.size|mcap) }}
+    {{ tile('Traded a day', '–' if x.traded_20d is none else M.cur ~ '{:,.1f}'.format(x.traded_20d), '' if x.traded_20d is none else M.unit_label) }}
+    {% if IS_US %}{{ tile('Dividend yield', p(x.yield)) }}{% else %}{{ tile('Price vs NAV', p(x.premium, 1, True)) }}{% endif %}
+    {{ tile('1-year return', p(x.ret_1y, 1, True)) }}{{ tile('3-year return', p(x.ret_3y, 1, True), '' if x.ret_3y is none else 'a year') }}
+    {{ tile('5-year return', p(x.ret_5y, 1, True), '' if x.ret_5y is none else 'a year') }}{{ tile('From 1-year high', p(x.from_high)) }}
+  </div>
+</section>
+<section class="panel">
+  <div class="ph"><h2>{{ icon('chart', 16) }}Largest holdings</h2><span class="r">{% if x.holdings %}{{ x.holdings|sum(attribute='pct')|round|int }}% of the fund{% endif %}</span></div>
+  {% if x.holdings %}<ul class="iout two-col">{% for h in x.holdings %}<li><span>{{ h.name|nice }} <span class="mono faint">{{ h.symbol }}</span></span><b>{{ h.pct }}%</b></li>{% endfor %}</ul>
+  {% else %}<div class="pb muted small">Our sources don't publish this fund's holdings{% if not IS_US %}, fee or size{% endif %}. The fund house's own page has them.</div>{% endif %}
+  {% if x.index or x.about %}<div class="pb small muted">{% if x.index %}Tracks {{ x.index }}. {% endif %}{{ (x.about or '')[:420] }}{{ '…' if x.about and x.about|length > 420 }}</div>{% endif %}
+</section>

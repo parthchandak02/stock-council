@@ -25,6 +25,7 @@
   <nav class="tabs" aria-label="Main">
     <a href="{{ B }}/" class="{{ 'on' if nav == 'today' }}">{{ icon('today', 20) }}<span>Today</span></a>
     <a href="{{ B }}/screener" class="{{ 'on' if nav == 'screener' }}">{{ icon('filter', 20) }}<span>Screener</span></a>
+    <a href="{{ B }}/idea" class="{{ 'on' if nav == 'idea' }}">{{ icon('lightning', 20) }}<span>Ideas</span></a>
     <a href="{{ B }}/settings" class="tset {{ 'on' if nav in ('settings', 'history') }}">{{ icon('settings', 20) }}<span>Settings</span></a>
   </nav>
   <form class="srch" id="srch" method="post" action="{{ B }}/check" autocomplete="off" hidden>

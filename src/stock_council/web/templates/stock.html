@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "_ui.html" import icon, verdict, dots, ring, gauge, agree, change, tone_of, cost, fold %}{% from "_charts.html" import pchart, fin %}
 {% block title %}{{ p.name|nice }} · Sabha{% endblock %}
 {% block main %}
-<div id="live" {% if p.status in ('news', 'council') %}data-poll="1"{% endif %} style="display:flex;flex-direction:column;gap:inherit">{% set s = p.sheet or {} %}{% set t = s.technicals or {} %}{% set v = p.verdict or {} %}{% set f = s.fundamentals or {} %}
+<div id="live" {% if p.status in ('news', 'council') %}data-poll="1"{% endif %} style="display:flex;flex-direction:column;gap:inherit">{% set s = p.sheet or {} %}{% set t = s.technicals or {} %}{% set v = p.verdict or {} %}{% set f = s.fundamentals or {} %}{% set isf = s.kind == 'fund' %}
 <a class="back" href="{{ B }}/">{{ icon('back', 16) }}Today</a>
 
 {% set k = {"BUY": "buy", "SELL": "sell", "HOLD": "hold", "NO CONSENSUS": "split"}.get(v.call, "split") %}
@@ -24,12 +24,12 @@
       {% endif %}
     </div>
   </div>
-  <div class="grid c3 stats hero3">
+  {% if not isf %}<div class="grid c3 stats hero3">
     <div><div class="lab"><span>Volume vs usual</span></div><div class="val">{{ s.spike_x or '–' }}<small>×</small></div></div>
     {% if IS_US %}<div><div class="lab"><span title="Share of volume traded off the exchanges, last 20 days, vs its usual">Off-exchange</span></div><div class="val">{{ t.off_exchange_pct_20d|round(0)|int if t.off_exchange_pct_20d is not none else '–' }}<small>%{% if t.off_exchange_pct_20d_1y_median %} vs {{ t.off_exchange_pct_20d_1y_median|round(0)|int }}{% endif %}</small></div></div>
     {% else %}<div><div class="lab"><span>Delivered today</span></div><div class="val">{{ t.delivery_pct_today|round(0)|int if t.delivery_pct_today is not none else '–' }}<small>%{% if t.delivery_pct_30d_avg %} vs {{ t.delivery_pct_30d_avg|round(0)|int }}{% endif %}</small></div></div>{% endif %}
     <div><div class="lab"><span>Stop-loss zone</span></div><div class="val">{% if v.stop_losses %}{{ M.cur }}{{ '{:,.0f}'.format(v.stop_losses[0]) }}{% if v.stop_losses|length > 1 %}<small>to {{ '{:,.0f}'.format(v.stop_losses[-1]) }}</small>{% endif %}{% else %}–{% endif %}</div></div>
-  </div>
+  </div>{% endif %}
   {% if why.risk or why.trigger %}
   <div class="why">
     {% if why.risk %}<p class="risk">{{ icon('alert', 16) }}<span><b>Main risk.</b> {{ why.risk }}</span></p>{% endif %}
@@ -40,16 +40,17 @@
 
 <div class="two stockcols">
   <div class="col">
-    {{ pchart(p.isin, run.day, evening_spike()) }}
+    {{ pchart(p.isin, run.day, none if isf else evening_spike()) }}
+    {% if isf %}{% with x = s.fund %}{% include "_fundfacts.html" %}{% endwith %}{% endif %}
 
-    {% if not IS_US and p.status == 'done' %}
+    {% if not IS_US and p.status == 'done' and not isf %}
     {% call fold('Who owns it', 'council', '', 'holdings', 'holdings', False, 'data-symbol="' ~ p.symbol ~ '" data-bse="' ~ (s.bse_code or '') ~ '"') %}
       <div class="ph hd-top sub"><div class="seg" role="tablist"><button type="button" data-view="chart" class="on">Graph</button><button type="button" data-view="table">Table</button></div></div>
       <div class="hd-body"><p class="muted small">{{ icon('spin', 14, 'spin') }} Reading 12 quarters of shareholding filings…</p></div>
     {% endcall %}
     {% endif %}
 
-    {% if IS_US and p.status == 'done' %}{% set o = s.owners_us or {} %}{% set ins = s.insiders or {} %}
+    {% if IS_US and p.status == 'done' and not isf %}{% set o = s.owners_us or {} %}{% set ins = s.insiders or {} %}
     {% set ownsum %}{% if o.insiders_pct is not none %}Insiders {{ '%.0f'|format(o.insiders_pct) }}%{% endif %}{% if o.institutions_pct is not none %} · funds {{ '%.0f'|format(o.institutions_pct) }}%{% endif %}{% endset %}
     {% call fold('Who owns it', 'council', ownsum) %}
       <div class="pb">
@@ -79,7 +80,7 @@
     {% endif %}
 
     {% set watch = nums|selectattr('tone', 'in', ['warn', 'bad'])|list %}{% set okn = nums|selectattr('tone', 'equalto', 'good')|list|length %}
-    <section class="panel towatch">
+    {% if not isf %}<section class="panel towatch">
       <div class="ph"><h2>{{ icon('shield', 16) }}To watch</h2><span class="r">{{ watch|length }} of {{ nums|length }} numbers</span></div>
       {% if watch %}<div class="watch">{% for n in watch %}
         <div class="wrow"><span class="wl">{{ n.label }}</span><b class="wv">{{ n.num }}{% if n.unit %}<small>{{ n.unit }}</small>{% endif %}</b><span class="chip {{ n.tone }}">{{ {'warn':'Watch','bad':'Risk'}[n.tone] }}</span></div>
@@ -102,7 +103,7 @@
       <p class="faint small" style="margin:0;padding:10px 16px 0">From filings · the tick on each bar is the limit</p>
       </details>
     </section>
-    {{ fin(f, True) }}
+    {{ fin(f, True) }}{% endif %}
   </div>
 
   <div class="col">
@@ -139,7 +140,7 @@
       </details>{% endif %}
     </section>
 
-    {% if p.status == 'done' and not IS_US %}
+    {% if p.status == 'done' and not IS_US and not isf %}
     {% set osum %}{{ (orders|length ~ ' prepared') if orders else 'GTT buy or sell, by email' }}{% endset %}
     {% call fold('Order to broker', 'mail', osum, 'order', 'order', False,
         'data-name="' ~ ((p.name or p.symbol)|nice|e) ~ '" data-symbol="' ~ p.symbol ~ '" data-isin="' ~ p.isin ~ '" data-run="' ~ run.id ~ '" data-to="' ~ (broker.to|e) ~ '" data-gmail="' ~ (broker.gmail|e) ~ '" data-label="' ~ M.id_label ~ '"') %}
@@ -174,7 +175,7 @@
     {% endcall %}
     {% endif %}
 
-    {% if p.status == 'done' and IS_US %}{% with sym=p.symbol, isin=p.isin %}{% include '_rh.html' %}{% endwith %}{% endif %}
+    {% if p.status == 'done' and IS_US and not isf %}{% with sym=p.symbol, isin=p.isin %}{% include '_rh.html' %}{% endwith %}{% endif %}
 
     {% set ag = (p.news or {}).get('against') or {} %}
     {% if ag.text %}
@@ -203,7 +204,7 @@
 
 <details class="panel fold" id="sheet">
   <summary class="ph"><h2>{{ icon('file', 16) }}Full fact sheet</h2><span class="r">what every AI read {{ icon('chevdown', 14, 'tw') }}</span></summary>
-  <div class="fs-body">{% include "_sheet.html" %}</div>
+  <div class="fs-body">{% if isf %}<div class="pb md">{{ p.sheet_md|md|safe }}</div>{% else %}{% include "_sheet.html" %}{% endif %}</div>
 </details>
 </div>
 {% endblock %}

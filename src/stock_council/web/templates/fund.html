@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, verdict, change %}{% from "_charts.html" import pchart %}
+{% block title %}{{ x.name }} · Sabha{% endblock %}
+{% block main %}
+<a class="back" href="{{ B }}/idea">{{ icon('back', 16) }}Ideas</a>
+<section class="panel"><div class="hdr"><div>
+  <h1>{{ x.name }}</h1>
+  <div class="meta"><span>{{ x.exchange }}: {{ x.symbol }}</span><span>ETF</span>{% if x.family %}<span>{{ x.family }}</span>{% endif %}{% if x.started %}<span>since {{ x.started[:4] }}</span>{% endif %}</div>
+  <div class="price"><b>{{ x.close|inr if x.close else '–' }}</b>{{ change(x.change_pct) }}</div>
+</div></div></section>
+{% if x.special %}<div class="note warn">{{ icon('alert', 16) }}<span>Leveraged, inverse or income fund: not a plain way to own the theme.</span></div>{% endif %}
+<div class="two"><div class="col">{{ pchart(x.isin, calls[0].day if calls else '') }}</div>
+<div class="col">{% include "_fundfacts.html" %}
+{% if calls %}<section class="panel"><div class="ph"><h2>{{ icon('council', 16) }}Council calls</h2></div><div class="rows">{% for k in calls %}
+  <a class="checked" href="{{ B }}/stock/{{ k.run_id }}/{{ k.isin }}"><span class="nm"><b>{{ k.day|day }}</b><span>at {{ k.price|inr }}</span></span>{{ verdict(k.verdict) }}<b class="mono" style="text-align:right;font-weight:500">{{ k.verdict.avg_score or '–' }}</b>{{ icon('chev', 16, 'chev') }}</a>{% endfor %}</div></section>{% endif %}
+</div></div>
+{% endblock %}
+{% block scripts %}<script src="/static/vendor/lightweight-charts-4.2.3.js"></script><script src="/static/pricechart.js?v={{ BUILD }}"></script>{% endblock %}

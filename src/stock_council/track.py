@@ -33,7 +33,8 @@ def calls(conn) -> pd.DataFrame:
     rows = conn.execute(
         "SELECT r.id run_id, r.day, r.kind, p.isin, p.symbol, p.name, p.price, p.verdict, p.opinions "
         "FROM picks p JOIN runs r ON r.id=p.run_id WHERE p.verdict IS NOT NULL AND p.price IS NOT NULL "
-        "AND p.carried_from IS NULL ORDER BY r.day, r.id").fetchall()
+        "AND p.carried_from IS NULL AND coalesce(json_extract(p.sheet, '$.kind'), '') != 'fund' "   # companies only
+        "ORDER BY r.day, r.id").fetchall()
     if not rows:
         return pd.DataFrame()
     # One call per stock per week: before carry-over (Dec 2026) the same stock was re-judged every evening it

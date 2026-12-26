@@ -9,6 +9,8 @@ Every evening after the market closes it:
 3. **Asks a council** of seven AI models (via OpenRouter) to judge the same fact sheet plus one shared news search, then counts the votes: Buy / Hold / Sell, how many agree, average score.
 4. **Emails** a short table and keeps every call so accuracy can be measured later.
 
+The **Ideas** page does the same for any idea: type a sector, a theme ("cybersecurity ETF"), a company or a sentence, for India, the US or both. It lists the matching stocks and ETFs with their numbers and which screens each stock passes; tick up to 10 to ask the council.
+
 Not investment advice.
 
 ## Run it

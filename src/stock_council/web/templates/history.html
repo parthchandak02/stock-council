@@ -15,7 +15,7 @@
       <a class="hrow" href="{{ B }}/run/{{ r.id }}">
         <span class="nm">
           {% if r.kind == 'on_demand' %}<b>{{ ((r.pick or {}).name or 'Stock check')|nice }}</b>
-          {% elif r.kind == 'custom' %}<b>{{ r.n }} picks from the Screener</b>
+          {% elif r.kind == 'custom' %}<b>{{ r.n }} picked by hand</b>
           {% else %}<b>Evening screen{{ ' (run by hand)' if r.kind == 'manual' }}</b>{% endif %}
           {% if show_costs() and r.cost_usd %}<span>{{ r.cost_usd|usd }}</span>{% endif %}
         </span>

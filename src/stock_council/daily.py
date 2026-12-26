@@ -172,11 +172,16 @@ def analyse(run_id: int, isin: str, symbol: str, st: dict) -> float:
     conn = db()
     try:
         _pick_set(conn, run_id, isin, status="facts")
-        sheet = build(symbol, nse=NSE())
-        md = render_markdown(sheet)
+        from . import funds
+        if funds.is_fund(conn, isin):      # an ETF is judged on its own facts, never on company numbers
+            sheet = funds.build_sheet(conn, isin)
+            md = funds.render_markdown(sheet)
+        else:
+            sheet = build(symbol, nse=NSE())
+            md = render_markdown(sheet)
         _pick_set(conn, run_id, isin, status="news", name=sheet["name"], price=sheet["technicals"]["close"],
                   sheet=sheet, sheet_md=md)
-        if not IS_US:   # warm the "Who owns it" history so the stock page opens instantly
+        if not IS_US and sheet.get("kind") != "fund":   # warm the "Who owns it" history so the stock page opens instantly
             try:
                 from .holdings import history
                 history(sheet.get("nse_symbol") or "", sheet.get("bse_code"))

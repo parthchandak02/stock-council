@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% from "_ui.html" import icon, flag %}
+{% block title %}Study an idea · Sabha{% endblock %}
+{% block main %}
+<div class="pagehead"><div><h1>Study an idea</h1><p>A sector, a theme, an ETF or one company</p></div></div>
+
+<form class="panel ideabox" method="post" action="/idea" id="ideaform">
+  <textarea name="q" id="idea-q" rows="2" maxlength="200" placeholder="e.g. small companies that build data centres" aria-label="Your idea" enterkeyhint="go">{{ q }}</textarea>
+  <div class="idea-go">
+    <div class="side" role="radiogroup" aria-label="Where to look">
+      {% for v, lab in [('in', 'India'), ('us', 'US'), ('both', 'Both')] %}<label><input type="radio" name="m" value="{{ v }}" {{ 'checked' if m == v }}><span class="n">{% if v != 'both' %}{{ flag(v) }}{% endif %}{{ lab }}</span></label>{% endfor %}
+    </div>
+    <button class="btn" id="idea-btn">{{ icon('search', 16) }}Study</button>
+  </div>
+  <div class="idea-try">
+    <div class="ichips" aria-label="Examples">{% for c in chips %}<button type="submit" class="ichip" name="chip" value="{{ c }}">{{ c }}</button>{% endfor %}</div>
+    <select id="idea-sector" aria-label="Pick a sector">
+      <option value="">Or pick a sector</option>
+      {% for sec, inds in sectors %}<optgroup label="{{ sec }}">{% for i in inds %}<option value="{{ i }}">{{ i }}</option>{% endfor %}</optgroup>{% endfor %}
+    </select>
+  </div>
+</form>
+
+{% if recent %}
+<section class="panel">
+  <div class="ph"><h2>{{ icon('history', 16) }}Studied before</h2></div>
+  <div class="hlist">{% for s in recent %}{% set r = s.result %}
+    <a class="hrow" href="{{ B }}/idea/{{ s.id }}"><span class="nm"><b>{{ (r.title or s.query)|nice }}</b><span>{{ s.created|day }}</span></span>
+      <span class="tally">{% if s.status == 'running' %}{{ icon('spin', 13, 'spin') }}{% elif s.status == 'failed' %}<span class="sell">stopped</span>{% else %}{% set ns = r.stocks|length + r.more_stocks %}{% set nf = r.funds|length + r.more_funds %}<span>{% if ns %}{{ ns }} stock{{ 's' if ns != 1 }}{% endif %}{{ ' · ' if ns and nf }}{% if nf %}{{ nf }} ETF{{ 's' if nf != 1 }}{% endif %}{{ 'no match' if not ns and not nf }}</span>{% endif %}</span>
+      {{ icon('chev', 16, 'chev') }}</a>
+  {% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="/static/idea.js?v={{ BUILD }}"></script>{% endblock %}

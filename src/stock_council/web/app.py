@@ -147,6 +147,10 @@ def market_href(request, code: str) -> str:
     """The same page in the other market (Screener -> Screener), or its Today page when there is no match
     (a stock or run belongs to one market only)."""
     section = request.url.path.strip("/").split("/")[0] if request else ""
+    if section == "idea" and request:          # a study made for both markets has the same id in each
+        gid = request.path_params.get("gid") or ""
+        both = getattr(request.state, "idea_both", False)
+        return ("/us/idea" if code == "us" else "/idea") + (f"/{gid}" if gid and both else "")
     section = section if section in ("screener", "how", "history", "track", "settings") else ""
     return ("/us/" if code == "us" else "/") + section
 
@@ -1110,6 +1114,157 @@ async def council_batch(request: Request):
         items = [{"isin": i, "symbol": s, "name": s} for i, s in picks]
         _bg(run_id, run_custom, run_id, items)
     return RedirectResponse(B + f"/run/{run_id}", status_code=303)
+
+
+# ---------- study an idea: a sector, a theme, an ETF, one stock or any sentence ----------
+
+IDEA_CHIPS = ["Cybersecurity ETF", "Defence", "Semiconductors", "Banks", "Data centres", "Gold ETF"]
+
+
+def _calls_for(conn, isins: list[str]) -> dict:
+    """isin -> its latest council verdict (run, day, verdict)."""
+    out = {}
+    if isins:
+        for r in conn.execute("SELECT p.isin, p.run_id, p.verdict, r.day FROM picks p JOIN runs r ON r.id=p.run_id "
+                              f"WHERE p.isin IN ({','.join('?' * len(isins))}) AND p.status='done' AND p.verdict IS NOT NULL "
+                              "ORDER BY r.id", isins):
+            out[r["isin"]] = {"run_id": r["run_id"], "day": r["day"], "verdict": json.loads(r["verdict"])}
+    return out
+
+
+@app.get("/idea", response_class=HTMLResponse)
+def idea_page(request: Request, q: str = "", m: str = ""):
+    """The box. Opening it (or a link with ?q=) only fills it in; nothing runs before "Study" is pressed."""
+    from .. import ideas
+    conn = ideas.db()
+    by_sector: dict[str, list[str]] = {}
+    for ind, sec in sorted(ideas.industries(conn).items()):
+        by_sector.setdefault(sec or "Other", []).append(ind)
+    return tpl.TemplateResponse(request, "idea.html", {
+        "q": ideas.clean(q), "m": m if m in ("in", "us", "both") else MARKET["code"], "chips": IDEA_CHIPS,
+        "sectors": sorted(by_sector.items()), "recent": ideas.recent(conn, 12), "nav": "idea"})
+
+
+def _idea_start(q: str, markets: str, gid: str | None = None) -> str:
+    from .. import ideas
+    old = ideas.reuse(ideas.db(), q, markets)
+    if old:
+        return old
+    gid = ideas.create(q, markets, gid)
+    ideas.start(gid)
+    return gid
+
+
+@app.post("/idea/start")
+def idea_start(q: str = Form(""), markets: str = Form(""), gid: str = Form("")):
+    """One market's half of a study; the India app calls this on the US app."""
+    from .. import ideas
+    q = ideas.clean(q)
+    if not q or markets not in ("in", "us", "in,us") or MARKET["code"] not in markets:
+        return JSONResponse({"ok": False, "error": "bad idea"}, status_code=400)
+    return {"gid": _idea_start(q, markets, gid or None)}
+
+
+if not IS_US:
+    @app.post("/idea")
+    def idea_new(request: Request, q: str = Form(""), chip: str = Form(""), m: str = Form("in")):
+        """Study button (both markets post here). Free sector and ticker look-ups, or a cent or so of AI; never the council."""
+        import httpx
+        from .. import ideas
+        q = ideas.clean(chip or q)
+        if len(q) < 2:
+            return RedirectResponse("/idea", status_code=303)
+        markets = {"us": "us", "both": "in,us"}.get(m, "in")
+        gid = _idea_start(q, markets) if "in" in markets else ""
+        if "us" in markets:
+            try:
+                r = httpx.post(f"{US_UPSTREAM}/idea/start", data={"q": q, "markets": markets, "gid": gid}, timeout=20)
+                r.raise_for_status()
+                us_gid = r.json()["gid"]
+            except (httpx.HTTPError, ValueError, KeyError):
+                us_gid = ""
+            if not gid and not us_gid:
+                return tpl.TemplateResponse(request, "message.html", {"title": "US market is starting",
+                                            "text": "The US side isn't answering yet. Try again in a minute."}, status_code=503)
+            if not gid:
+                return RedirectResponse(f"/us/idea/{us_gid}", status_code=303)
+            if us_gid != gid:                  # the US half didn't start: this is an India study
+                ideas.only_here(gid)
+        return RedirectResponse(f"/idea/{gid}", status_code=303)
+
+
+@app.get("/idea/{gid}", response_class=HTMLResponse)
+def idea_result(request: Request, gid: str):
+    from .. import ideas
+    from ..universe import table
+    conn = ideas.db()
+    s = ideas.load(conn, gid)
+    if not s:
+        return page_404(request)
+    request.state.idea_both = s["markets"] == "in,us"
+    res = s["result"]
+    ctx = {"s": s, "res": res, "nav": "idea", "funds": res.get("funds") or [], "stocks": [], "avg": _avg_stock() or 0.08, "cap": ideas.MAX_PICKS,
+           "day": None, "nscreens": 0, "runs": []}
+    if s["status"] == "done":
+        ctx["day"], df = table(conn)
+        rows = res.get("stocks") or []
+        scr = ideas.screens(get_settings(conn))
+        checks = ideas.screen_checks(df, scr, [x["isin"] for x in rows])
+        calls = _calls_for(conn, [x["isin"] for x in rows + ctx["funds"]])
+        num = lambda i, k: (None if i not in df.index or k not in df.columns or df.at[i, k] != df.at[i, k] else df.at[i, k])
+        for x in rows:
+            c = checks.get(x["isin"])
+            ctx["stocks"].append({**x, "m": {k: num(x["isin"], k) for k in ("price", "mcap", "pe", "roe", "de", "ret_1y", "change_1d")},
+                                  "checks": c, "passed": sum(1 for y in c or [] if y["ok"]), "call": calls.get(x["isin"])})
+        ctx["funds"] = [{**x, "call": calls.get(x["isin"])} for x in ctx["funds"]]
+        ctx["nscreens"] = len(scr)
+        if s["runs"]:
+            ctx["runs"] = [dict(r) for r in conn.execute(
+                f"SELECT r.id, r.day, r.status, count(p.isin) n FROM runs r LEFT JOIN picks p ON p.run_id=r.id "
+                f"WHERE r.id IN ({','.join('?' * len(s['runs']))}) GROUP BY r.id ORDER BY r.id DESC", s["runs"])]
+    return tpl.TemplateResponse(request, "idea_result.html", ctx)
+
+
+@app.post("/idea/{gid}/again")
+def idea_again(gid: str):
+    """Look the same idea up afresh (after a failure, or on a later day)."""
+    from .. import ideas
+    s = ideas.load(ideas.db(), gid)
+    if not s:
+        return RedirectResponse(B + "/idea", status_code=303)
+    if s["status"] != "running":
+        ideas.restart(gid)
+    return RedirectResponse(B + f"/idea/{gid}", status_code=303)
+
+
+@app.post("/idea/{gid}/check")
+async def idea_check(request: Request, gid: str):
+    """The paid step: the council on the names ticked on a study page (1 to 10, only names from that study)."""
+    from .. import ideas
+    form = await request.form()
+    conn = ideas.db()
+    s = ideas.load(conn, gid)
+    items = ideas.allowed_picks(s, [str(x) for x in form.getlist("pick")])[:ideas.MAX_PICKS] if s and s["status"] == "done" else []
+    if not items:
+        return RedirectResponse(B + (f"/idea/{gid}" if s else "/idea"), status_code=303)
+    run_id = start_run("custom")
+    ideas.add_run(conn, gid, run_id)
+    _bg(run_id, run_custom, run_id, items)
+    return RedirectResponse(B + f"/run/{run_id}", status_code=303)
+
+
+@app.get("/fund/{symbol}", response_class=HTMLResponse)
+def fund_page(request: Request, symbol: str):
+    """One ETF: what it holds, costs and has returned. Asking the council happens from a study."""
+    from .. import funds
+    conn = db()
+    f = funds.get(conn, symbol)
+    if not f:
+        return page_404(request)
+    calls = [dict(r) | {"verdict": json.loads(r["verdict"]) if r["verdict"] else {}} for r in conn.execute(
+        "SELECT p.run_id, p.isin, p.verdict, p.price, r.day FROM picks p JOIN runs r ON r.id=p.run_id "
+        "WHERE p.isin=? AND p.status='done' ORDER BY r.id DESC LIMIT 10", (f["isin"],))]
+    return tpl.TemplateResponse(request, "fund.html", {"x": funds.facts(conn, f), "calls": calls, "nav": "idea"})
 
 
 # ---------- track record, chart, peers, csv ----------

@@ -40,6 +40,8 @@ def _x(x, d=2):
 
 def key_numbers(sheet: dict) -> list[dict]:
     """The nine checks in plain words, grouped like the council's questions."""
+    if sheet.get("kind") == "fund":
+        return _fund_numbers(sheet.get("fund") or {})
     f = sheet.get("fundamentals") or {}
     t = sheet.get("technicals") or {}
     annual = f.get("annual") or [{}]
@@ -152,6 +154,20 @@ def key_numbers(sheet: dict) -> list[dict]:
             num, unit = num[:-1], ("% " + unit).strip()
         n["num"], n["unit"] = num, unit.strip("()") if unit.startswith("(") else unit
     return out
+
+
+def _fund_numbers(x: dict) -> list[dict]:
+    """An ETF's own numbers. No good/bad marks on past returns: they say what happened, not what is healthy."""
+    top = round(sum(h["pct"] for h in x.get("holdings") or []), 0) or None
+    rows = [("Yearly fee", _pct(x.get("fee"), 2), _tone(x.get("fee"), 0.6, 1.0, False)),
+            ("Fund size", "-" if x.get("size") is None else f"{CUR}{x['size']:,.0f} {UNIT}", "na"),
+            ("Traded a day", "-" if x.get("traded_20d") is None else f"{CUR}{x['traded_20d']:,.1f} {UNIT}", "na"),
+            ("Top holdings", "-" if top is None else f"{top:.0f}% in {len(x['holdings'])}", "na"),
+            ("1-year return", _pct(x.get("ret_1y")), "na"), ("3-year return", "-" if x.get("ret_3y") is None else f"{x['ret_3y']}% a year", "na"),
+            ("From 52-week high", _pct(x.get("from_high")), "na")]
+    if not IS_US:
+        rows.insert(3, ("Price vs NAV", "-" if x.get("premium") is None else f"{x['premium']:+.1f}%", _tone(x.get("premium"), 1, 3, False)))
+    return [{"group": "Fund", "label": a, "value": b, "tone": t, "hint": "", "num": b, "unit": ""} for a, b, t in rows]
 
 
 def _us_owner_tiles(sheet: dict) -> list[dict]:

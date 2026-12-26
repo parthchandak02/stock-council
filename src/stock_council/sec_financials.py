@@ -16,7 +16,7 @@ from .store import cache_get, cache_put, connect
 from .us_data import SEC_UA
 
 UNIT = MARKET["unit"]
-TAGS = {   # first tag a company reports wins
+TAGS = {   # the tag with the newest year wins; on a tie, the first in the list
     "sales": ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet",
               "RevenueFromContractWithCustomerIncludingAssessedTax", "RevenuesNetOfInterestExpense"],
     "net_profit": ["NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"],
@@ -38,28 +38,51 @@ TAGS = {   # first tag a company reports wins
 }
 FLOWS = {"sales", "net_profit", "depreciation", "cfo", "capex", "cogs", "ebit"}   # over a year, not at a date
 
+# Here the tags don't all mean the same: profit and equity with or without outside owners' share, long-term debt
+# with or without the part due this year. A newer tag may only take over if it agrees with the one it replaces.
+STRICT = {"net_profit", "equity", "lt_debt", "lt_debt_current"}
 
-def _series(facts: dict, tags: list[str], flow: bool) -> dict[str, float]:
-    """{fiscal-year end date: value} from annual 10-K figures, latest filing winning."""
-    for t in tags:
-        units = (facts.get(t) or {}).get("units") or {}
-        rows = units.get("USD") or []
-        out: dict[str, tuple[str, float]] = {}
-        for x in rows:
-            if x.get("form") not in ("10-K", "10-K/A") or x.get("fp") != "FY":
+
+def _agree(a: dict, b: dict) -> bool:
+    """Same figures (within 2%) in every year both report, and at least one such year."""
+    both = a.keys() & b.keys()
+    return bool(both) and all(abs(a[e] - b[e]) <= 0.02 * abs(b[e]) for e in both)
+
+
+def _series(facts: dict, tags: list[str], flow: bool, strict: bool = False) -> dict[str, float]:
+    """{fiscal-year end date: value} from annual 10-K figures. Companies change tags over the years (Dec 2026:
+    NVIDIA's sales stopped at FY2022 under its old tag, so its ROE was four years old), so use the tag with the
+    newest year. Other tags only add older years, and only where they agree with it on a year both report."""
+    found = [s for s in (_one(facts, t, flow) for t in tags) if s]
+    if not found:
+        return {}
+    ok = [s for s in found if s is found[0] or _agree(s, found[0])] if strict else found
+    best = max(ok, key=max)             # max() keeps the first on a tie: the order of TAGS still counts
+    out = dict(best)
+    for s in found:
+        if s is not best and _agree(s, best):
+            out = {**s, **out}
+    return out
+
+
+def _one(facts: dict, t: str, flow: bool) -> dict[str, float]:
+    """One tag's yearly figures, latest filing winning."""
+    units = (facts.get(t) or {}).get("units") or {}
+    rows = units.get("USD") or []
+    out: dict[str, tuple[str, float]] = {}
+    for x in rows:
+        if x.get("form") not in ("10-K", "10-K/A") or x.get("fp") != "FY":
+            continue
+        if flow:
+            if not x.get("start"):
                 continue
-            if flow:
-                if not x.get("start"):
-                    continue
-                days = (date.fromisoformat(x["end"]) - date.fromisoformat(x["start"])).days
-                if not 350 <= days <= 380:      # a full year, not a quarter shown in the 10-K
-                    continue
-            prev = out.get(x["end"])
-            if prev is None or x.get("filed", "") >= prev[0]:
-                out[x["end"]] = (x.get("filed", ""), float(x["val"]))
-        if out:
-            return {k: v for k, (_, v) in out.items()}
-    return {}
+            days = (date.fromisoformat(x["end"]) - date.fromisoformat(x["start"])).days
+            if not 350 <= days <= 380:      # a full year, not a quarter shown in the 10-K
+                continue
+        prev = out.get(x["end"])
+        if prev is None or x.get("filed", "") >= prev[0]:
+            out[x["end"]] = (x.get("filed", ""), float(x["val"]))
+    return {k: v for k, (_, v) in out.items()}
 
 
 def _get(cik: str) -> dict | None:
@@ -85,7 +108,7 @@ def annual(cik: str | None, years: int = 6) -> list[dict]:
     if not cik:
         return []
     conn = connect()
-    key = f"secfin:{cik}"
+    key = f"secfin2:{cik}"   # 2: newest tag (Dec 2026); the old cached years are not reused
     hit = cache_get(conn, key, max_age_days=7)
     if hit is not None:
         return hit
@@ -93,7 +116,7 @@ def annual(cik: str | None, years: int = 6) -> list[dict]:
     if d is None:
         return []          # SEC unreachable: try again next time, don't remember "nothing"
     facts = ((d or {}).get("facts") or {}).get("us-gaap") or {}
-    s = {k: _series(facts, tags, k in FLOWS) for k, tags in TAGS.items()}
+    s = {k: _series(facts, tags, k in FLOWS, k in STRICT) for k, tags in TAGS.items()}
     ends = sorted(s["sales"] or s["net_profit"], reverse=True)[:years]
     m = lambda k, e: None if s[k].get(e) is None else s[k][e] / UNIT
     out = []
@@ -132,6 +155,11 @@ def upgrade(f: dict, cik: str | None) -> dict:
         return f
     if len(a) < 3 or a[0].get("sales") is None:
         return f
+    newest = max((x.get("fy_end") or "" for x in f.get("annual") or []), default="")
+    # Yahoo already has a later year (banks and utilities whose sales tag isn't in TAGS, a 10-K not filed yet):
+    # newer beats official. 45 days: the two date the same 52-week year a few days apart.
+    if newest and (date.fromisoformat(newest) - date.fromisoformat(a[0]["fy_end"])).days > 45:
+        return f
     avg = lambda x, y: x if y is None else (x + y) / 2 if x is not None else None
     roe = lambda i: None if i + 1 >= len(a) or a[i]["net_profit"] is None or not avg(a[i]["_equity"], a[i + 1]["_equity"]) \
         else round(a[i]["net_profit"] / avg(a[i]["_equity"], a[i + 1]["_equity"]) * 100, 2)
@@ -140,7 +168,9 @@ def upgrade(f: dict, cik: str | None) -> dict:
     roes = [x for x in (roe(0), roe(1), roe(2)) if x is not None]
     cap = lambda i: (a[i]["_equity"] or 0) + (a[i]["_debt"] or 0)
     roce = None
-    if a[0]["_ebit"] is not None and len(a) > 1 and (cap(0) + cap(1)):
+    # without debt or equity for both years, capital is too small and ROCE too high: keep Yahoo's (below)
+    whole = all(x[k] is not None for x in a[:2] for k in ("_equity", "_debt"))
+    if a[0]["_ebit"] is not None and len(a) > 1 and (cap(0) + cap(1)) and (whole or f.get("roce_pct") is None):
         roce = round(a[0]["_ebit"] / ((cap(0) + cap(1)) / 2) * 100, 2)
     out = dict(f)
     yahoo = {x.get("fy_end", "")[:7]: x for x in f.get("annual") or []}   # same year-end month

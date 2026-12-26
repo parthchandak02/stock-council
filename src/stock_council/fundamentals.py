@@ -73,6 +73,19 @@ def fx_rate(ccy: str | None) -> float | None:
     return rate * scale
 
 
+def statements_in_home_currency(inc: pd.DataFrame, info: dict, fx: float) -> bool:
+    """Yahoo can label a company's accounts as dollars while the statements it sends are already in our currency
+    (HCL Technologies, Dec 2026: P/E showed 0.2). Its summary sales figure is in the labelled currency, so when
+    the statements are bigger than it by about the exchange rate, they must not be converted again."""
+    summary = info.get("totalRevenue")
+    sales = next((float(v) for n in ("Total Revenue", "Operating Revenue") if n in inc.index
+                  for v in inc.loc[n].tolist() if not pd.isna(v)), None)
+    if not summary or not sales or summary <= 0 or sales <= 0 or not (fx > 5 or fx < 0.2):
+        return False       # rates near 1 can't be told apart from a year of growth
+    ratio = sales / summary
+    return 0.5 < ratio / fx < 2
+
+
 def fetch(yahoo_symbol: str, price: float | None = None, with_sector: bool = False) -> dict:
     t = yf.Ticker(yahoo_symbol)
     inc, bs, cf = t.income_stmt, t.balance_sheet, t.cashflow
@@ -91,6 +104,8 @@ def fetch(yahoo_symbol: str, price: float | None = None, with_sector: bool = Fal
     fx = fx_rate(fin_ccy)
     if fx is None:
         raise LookupError(f"no exchange rate for {fin_ccy} ({yahoo_symbol})")
+    if fx != 1 and statements_in_home_currency(inc, info, fx):
+        fx = 1.0
     if fx != 1:
         inc, bs = inc * fx, bs * fx
         cf = cf * fx if cf is not None else cf

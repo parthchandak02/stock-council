@@ -48,7 +48,10 @@ def build_message(run: dict, picks: list[dict], site: str = "") -> str:
             since = ""
             if p.get("carried_day"):
                 since = " · since " + date.fromisoformat(p["carried_day"]).strftime("%a")
-            lines.append(f"{EMOJI.get(call, '⚪')} {name} {price} · {word} {v.get('agree', 0)}/{v.get('voters', 0)} · {v.get('avg_score', '-')}{since}")
+            if call == "NO CONSENSUS":   # Dec 2026: split votes did worst of all calls; tell Dad to skip them
+                lines.append(f"⚪ {name} {price} · SKIP (models split) · {v.get('avg_score', '-')}{since}")
+            else:
+                lines.append(f"{EMOJI.get(call, '⚪')} {name} {price} · {word} {v.get('agree', 0)}/{v.get('voters', 0)} · {v.get('avg_score', '-')}{since}")
     if not picks:
         lines.append("No stock passed every filter today.")
     if site:

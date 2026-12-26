@@ -56,3 +56,24 @@ def test_whatsapp_lists_applied_and_skipped_screens():
     assert "Passed all 2: Volume shock, Check list" in text
     assert "Left out tonight (no stock passed them too): Smart money" in text
     assert "Passed" not in build_message({"id": 1, "day": "2026-12-11", "funnel": {"screen": "Volume shock"}}, [])
+
+
+def test_us_list_keeps_one_metals_stock():
+    hits = [{"symbol": "OGC", "industry": "Gold"}, {"symbol": "PGR", "industry": "Insurance - Property & Casualty"},
+            {"symbol": "WPM", "industry": "Other Precious Metals & Mining"}, {"symbol": "HMY", "industry": "Gold"},
+            {"symbol": "FANG", "industry": "Oil & Gas E&P"}, {"symbol": "X", "industry": None}]
+    kept, dropped = daily.cap_metals(hits)
+    assert [h["symbol"] for h in kept] == ["OGC", "PGR", "FANG", "X"]
+    assert dropped == ["WPM", "HMY"]
+    assert daily.cap_metals([{"symbol": "A", "industry": "Software"}]) == ([{"symbol": "A", "industry": "Software"}], [])
+
+
+def test_whatsapp_split_vote_says_skip():
+    from stock_council.whatsapp import build_message
+    picks = [{"symbol": "META", "name": "Meta", "price": 7.6,
+              "verdict": {"call": "NO CONSENSUS", "agree": 4, "voters": 9, "avg_score": 4.7}},
+             {"symbol": "TCS", "name": "TCS", "price": 2600,
+              "verdict": {"call": "BUY", "flavour": "Stepwise Buy", "agree": 7, "voters": 9, "avg_score": 6.6}}]
+    text = build_message({"id": 1, "day": "2026-12-24", "funnel": {"screen": "x"}}, picks)
+    assert "⚪ Meta" in text and "SKIP (models split) · 4.7" in text and "4/9" not in text
+    assert "BUY IN STEPS 7/9" in text

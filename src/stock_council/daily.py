@@ -244,9 +244,14 @@ def run_screen_job(kind: str = "daily", max_stocks: int = 20, require_today: boo
             raise NothingToDo(f"waiting for NSE's delivery file for {latest}")
         _run_set(conn, run_id, stage="filter")
         scr, res, stack_log = stacked_funnel(scr, conn)
+        matches = len(res["hits"])
+        if IS_US:   # at most one gold miner / metals stock a night (Parth, 26 Dec 2026)
+            res["hits"], capped = cap_metals(res["hits"])
+            if capped:
+                stack_log = {**stack_log, "capped": capped}
         keep = ("isin", "symbol", "name", "price", "change_1d", "spike_x", "volume", "mcap", "pe", "roe", "de", "delivery")
         fn = {"screen": scr["name"], "screen_key": scr["key"], "rules": scr["rules"], "companies": res["universe"],
-              "matches": len(res["hits"]), "steps": res["steps"], **stack_log,
+              "matches": matches, "steps": res["steps"], **stack_log,
               "passed": [{k: (None if h.get(k) != h.get(k) else h.get(k)) for k in keep} for h in res["hits"][:50]]}
         _run_set(conn, run_id, stage="council", spikes=len(res["hits"]), funnel=fn)
         rows = [{"isin": h["isin"], "symbol": h["symbol"], "name": h.get("name"),
@@ -267,6 +272,30 @@ def run_screen_job(kind: str = "daily", max_stocks: int = 20, require_today: boo
         _run_set(conn, run_id, status="failed", finished=_now(), error=str(e)[:500])
         raise
     return run_id
+
+
+METAL_WORDS = ("gold", "silver", "copper", "precious metal", "metals & mining", "aluminum", "steel", "uranium")
+
+
+def is_metals(h: dict) -> bool:
+    """Metals and mining companies (Yahoo industry: Gold, Silver, Copper, Other Precious Metals & Mining, ...)."""
+    ind = str(h.get("industry") or "").lower()
+    return any(w in ind for w in METAL_WORDS)
+
+
+def cap_metals(hits: list[dict], keep: int = 1) -> tuple[list[dict], list[str]]:
+    """US evening list: keep only the first `keep` metals/mining stocks in the screen's own order (its strongest);
+    the rest are dropped and named, so the run can show them. Dec 2026 backtest: gold miners (OGC, HMY, WPM) filled
+    the US stacks and did badly once gold turned."""
+    out, dropped, seen = [], [], 0
+    for h in hits:
+        if is_metals(h):
+            seen += 1
+            if seen > keep:
+                dropped.append(h.get("symbol"))
+                continue
+        out.append(h)
+    return out, dropped
 
 
 def stacked_funnel(scr: dict, conn) -> tuple[dict, dict, dict]:

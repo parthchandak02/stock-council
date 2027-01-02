@@ -1,0 +1,1 @@
+{% from "_ui.html" import icon %}{% set mk = fn.market %}<div class="note warn wl-note">{{ icon('alert', 16) }}<span><b>Watchlist, not buys.</b> The {{ mk.index or 'S&P 500' }} closed {{ '%.1f'|format(-mk.vs) }}% below its 200-day average. Buys count again once it closes above.</span></div>

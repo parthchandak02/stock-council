@@ -77,6 +77,7 @@ main{max-width:1200px;margin:0 auto;padding:16px 14px 28px;display:flex;flex-dir
 .ph h2,.ph h3{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;min-width:0}
 .ph h2 .ic,.ph h3 .ic{color:var(--mute)}
 .ph .r{font:12px var(--mono);color:var(--mute);display:flex;gap:10px;align-items:center;white-space:nowrap}
+@media (max-width:520px){.ph{flex-wrap:wrap}.ph .r{flex-wrap:wrap;white-space:normal;min-width:0}}   /* long call + score + cost on phones: wrap, never scroll sideways (2 Jan 2027) */
 .ph:last-child{border-bottom:0}
 .pb{padding:14px 16px}
 .pb+.pb{border-top:1px solid var(--line)}

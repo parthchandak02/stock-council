@@ -395,8 +395,12 @@ ORDER = {"BUY": 0, "NO CONSENSUS": 1, "HOLD": 2, "SELL": 3}
 def _picks(conn, run_id: int, sort: bool = True) -> list[dict]:
     out = [_load(r) for r in conn.execute("SELECT * FROM picks WHERE run_id=? ORDER BY coalesce(seq, rowid)", (run_id,))]
     if sort:
-        out.sort(key=lambda p: (p["status"] != "done", ORDER.get((p["verdict"] or {}).get("call"), 9),
-                                -((p["verdict"] or {}).get("avg_score") or 0)))
+        # India's evening runs since 2 Jan 2027 keep each stock's trend rank: within a call, strongest trend first
+        fn = conn.execute("SELECT funnel FROM runs WHERE id=?", (run_id,)).fetchone()
+        rank = (json.loads(fn[0]) if fn and fn[0] else {}).get("rank") or {}
+        strength = (lambda p: rank.get(p["isin"]) if rank.get(p["isin"]) is not None else -1) if rank else \
+            (lambda p: (p["verdict"] or {}).get("avg_score") or 0)
+        out.sort(key=lambda p: (p["status"] != "done", ORDER.get((p["verdict"] or {}).get("call"), 9), -strength(p)))
     return out
 
 

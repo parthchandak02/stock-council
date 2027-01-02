@@ -15,7 +15,9 @@
     <span class="faint">{% if run %}{{ run.day|day }}{% if fn.screen %} · {{ fn.screen }}{% endif %}{% else %}No screen yet{% endif %}</span>
     {% if run %}<a class="tn-how" href="{{ B }}/run/{{ run.id }}">{{ (fn.companies or 0)|num }} screened {{ icon('chev', 14) }}</a>{% endif %}
   </div>
-  <h1 class="tn-big">{% if run %}{{ picks|length }} worth a look{% else %}Today{% endif %}</h1>
+  {% set watch = IS_US and fn.market and fn.market.below %}
+  <h1 class="tn-big">{% if run %}{{ picks|length }} {{ 'on the watchlist' if watch else 'worth a look' }}{% else %}Today{% endif %}</h1>
+  {% if watch %}{% include "_watch.html" %}{% endif %}
   {% if run and fn.carried %}<p class="tn-new">{{ fn.new }} new tonight · {{ fn.carried }} still on the list from earlier this week</p>{% endif %}
   {% if run and picks %}
   {% set tone = {'Buy': 'good', 'Buy in steps': 'good', 'Hold': 'warn', 'Split': 'split', 'Sell in steps': 'bad', 'Sell': 'bad'} %}

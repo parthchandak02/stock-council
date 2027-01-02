@@ -29,13 +29,24 @@ def stack_lines(fn: dict) -> list[str]:
     return [x for x in out if x]
 
 
+def order_lines(fn: dict) -> list[str]:
+    """How the list is ordered (India: by trend, 2 Jan 2027) and, in the US, the watchlist warning."""
+    out = []
+    mk = fn.get("market") or {}
+    if MARKET["code"] == "us" and mk.get("below"):
+        out.append(f"👀 Watchlist, not buys: {mk.get('index') or 'S&P 500'} is {-mk['vs']:.1f}% below its 200-day average")
+    if fn.get("order") == "trend":
+        out.append("Strongest 6-month trend first")
+    return out
+
+
 def build_message(run: dict, picks: list[dict], site: str = "") -> str:
     from .web.view import nice_name
     day = date.fromisoformat(run["day"]).strftime("%a %-d %b")
     fn = run.get("funnel") or {}
     lines = [f"*Sabha* · {day}" + (f" · {fn['new']} new, {fn['carried']} still on the list" if fn.get("carried") else ""),
              (f"{len(picks)} stock{'s' if len(picks) != 1 else ''} from \"{fn['screen']}\" ({fn.get('matches', '?')} of {fn.get('companies') or 0:,} companies match)" if fn.get('screen') else f"{len(picks)} stock{'s' if len(picks) != 1 else ''} passed ({run.get('spikes') or fn.get('spikes') or '?'} volume spikes)"),
-             *stack_lines(fn), ""]
+             *stack_lines(fn), *order_lines(fn), ""]
     for p in picks:
         v = p.get("verdict") or {}
         call = v.get("call") or ("ERROR" if p.get("error") else "-")

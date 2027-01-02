@@ -254,9 +254,14 @@ def run_screen_job(kind: str = "daily", max_stocks: int = 20, require_today: boo
             res["hits"], capped = cap_metals(res["hits"])
             if capped:
                 stack_log = {**stack_log, "capped": capped}
-        keep = ("isin", "symbol", "name", "price", "change_1d", "spike_x", "volume", "mcap", "pe", "roe", "de", "delivery")
+        order = {}
+        if not IS_US:   # strongest 6-month trend first, not the council's score (Parth, 2 Jan 2027)
+            res["hits"] = trend_order(res["hits"])
+            order = {"order": "trend", "rank": {h["isin"]: _num(h.get("rs_6m")) for h in res["hits"]}}
+        keep = ("isin", "symbol", "name", "price", "change_1d", "spike_x", "volume", "mcap", "pe", "roe", "de", "delivery",
+                "rs_6m")
         fn = {"screen": scr["name"], "screen_key": scr["key"], "rules": scr["rules"], "companies": res["universe"],
-              "matches": matches, "steps": res["steps"], **stack_log,
+              "matches": matches, "steps": res["steps"], **stack_log, **order, "market": _market_state(latest),
               "passed": [{k: (None if h.get(k) != h.get(k) else h.get(k)) for k in keep} for h in res["hits"][:50]]}
         _run_set(conn, run_id, stage="council", spikes=len(res["hits"]), funnel=fn)
         rows = [{"isin": h["isin"], "symbol": h["symbol"], "name": h.get("name"),
@@ -277,6 +282,26 @@ def run_screen_job(kind: str = "daily", max_stocks: int = 20, require_today: boo
         _run_set(conn, run_id, status="failed", finished=_now(), error=str(e)[:500])
         raise
     return run_id
+
+
+def _num(x) -> float | None:
+    return None if x is None or x != x else round(float(x), 1)
+
+
+def trend_order(hits: list[dict]) -> list[dict]:
+    """India's evening list, strongest first by 6-month strength against every screened stock (rs_6m, 100 = best),
+    the Trend leaders measure. Stocks without one go last, in the screen's own order."""
+    return sorted(hits, key=lambda h: -(_num(h.get("rs_6m")) if _num(h.get("rs_6m")) is not None else -1))
+
+
+def _market_state(day: str) -> dict | None:
+    """The index against its 200-day average on the run's day, kept with the run. A failure never stops the run."""
+    try:
+        from .track import market_trend
+        return market_trend(day=day)
+    except Exception:
+        log.exception("market state failed")
+        return None
 
 
 METAL_WORDS = ("gold", "silver", "copper", "precious metal", "metals & mining", "aluminum", "steel", "uranium")

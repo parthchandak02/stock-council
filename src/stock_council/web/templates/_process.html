@@ -20,6 +20,8 @@
 {% endfor %}
 </div></section>
 
+{% if screen and IS_US and fn.market and fn.market.below %}{% include "_watch.html" %}{% endif %}
+
 {% set has_funnel = screen and (fn.spikes or fn.steps is defined) %}
 <div class="{{ 'two' if has_funnel else '' }}">
   <div class="col">

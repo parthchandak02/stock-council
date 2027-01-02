@@ -72,6 +72,28 @@ def index_closes(conn) -> pd.Series:
     return pd.Series({p["t"]: p["v"] for p in pts if p.get("v")}, dtype=float).sort_index()
 
 
+def trend_state(closes: pd.Series, day: str | None = None, name: str = "") -> dict | None:
+    """The index close on `day` (or the latest) against its average of the last 200 closes up to then."""
+    c = closes.dropna().sort_index()
+    if day:
+        c = c[c.index <= day]
+    if len(c) < 200:
+        return None
+    close, avg = float(c.iloc[-1]), float(c.iloc[-200:].mean())
+    return {"index": name, "day": c.index[-1], "close": round(close, 2), "avg200": round(avg, 2),
+            "vs": round((close / avg - 1) * 100, 1), "below": close < avg}
+
+
+def market_trend(day: str | None = None) -> dict | None:
+    """Nifty 50 / S&P 500 against its 200-day average, from a fresh download (the chart cache can be from before the
+    close). Dec 2026 backtest: US picks did worst while the S&P was below it, so the US list is then a watchlist."""
+    import yfinance as yf
+    from .charts import INDEX
+    h = yf.Ticker(INDEX[0]).history(period="2y", interval="1d")
+    closes = pd.Series(h["Close"].values, index=[d.date().isoformat() for d in h.index], dtype=float)
+    return trend_state(closes, day, INDEX[1])
+
+
 def _idx_at(idx: pd.Series, day: str | None) -> float | None:
     if idx.empty or not day:
         return None
